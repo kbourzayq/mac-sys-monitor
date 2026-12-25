@@ -30,14 +30,18 @@ extension Calculator {
 
 /// Turns an energy counter that moves in steps into watts.
 struct PowerMeter {
+    /// Seconds. A longer pause starts fresh.
+    private let longestWindow: Double
     private var last: (joules: Double, time: ContinuousClock.Instant)?
     private var watts: Double?
     private var isSettled = false
 
+    init(longestWindow: Double = 15) { self.longestWindow = longestWindow }
+
     mutating func update(joules: Double, at now: ContinuousClock.Instant) -> Reading<Double> {
         let measuring = Reading<Double>.unavailable("Measuring GPU power")
         guard let last, joules >= last.joules else {
-            self = PowerMeter()
+            self = PowerMeter(longestWindow: longestWindow)
             last = (joules, now)
             return measuring
         }
@@ -51,7 +55,7 @@ struct PowerMeter {
         guard seconds >= 1.5 else { return watts.map { .value($0) } ?? measuring }
         self.last = (joules, now)
         // The first change can include energy from long before.
-        guard isSettled, seconds <= 15 else {
+        guard isSettled, seconds <= longestWindow else {
             (watts, isSettled) = (nil, true)
             return measuring
         }

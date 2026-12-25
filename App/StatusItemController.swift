@@ -10,6 +10,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     private var item: NSStatusItem?
     private var popover: NSPopover?
     private var settings: NSWindow?
+    private var dashboard: NSWindow?
     private var popoverClosedAt = 0.0
     private let layer = CALayer()
     private var drawn: MenuBarGlyph?
@@ -87,6 +88,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
 
     private func showMenu() {
         let menu = NSMenu()
+        menu.addItem(withTitle: "Dashboard", action: #selector(showDashboard), keyEquivalent: "d").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Open Activity Monitor", action: #selector(openActivityMonitor), keyEquivalent: "").target = self
         menu.addItem(.separator())
@@ -98,22 +100,43 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     }
 
     @objc private func showSettings() {
-        popover?.performClose(nil)
-        if settings == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store, machine: machine)))
-            window.title = "Mac Sys Monitor Settings"
-            window.styleMask = [.titled, .closable]
-            window.isReleasedWhenClosed = false
-            window.delegate = self
-            window.center()
-            settings = window
-        }
-        NSApp.activate()
-        settings?.makeKeyAndOrderFront(nil)
+        let window = settings ?? window("Mac Sys Monitor Settings", SettingsView(store: store, machine: machine))
+        settings = window
+        show(window)
     }
 
+    @objc private func showDashboard() {
+        let window = dashboard ?? window("Mac Sys Monitor Dashboard", DashboardView(store: store))
+        window.styleMask.insert(.miniaturizable)
+        dashboard = window
+        store.isDashboardOpen = true
+        show(window)
+    }
+
+    private func window(_ title: String, _ view: some View) -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.title = title
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        // Without a size up front it would be centred while still empty, then grow off the screen.
+        window.setContentSize(window.contentView?.fittingSize ?? .zero)
+        window.center()
+        return window
+    }
+
+    private func show(_ window: NSWindow) {
+        popover?.performClose(nil)
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Drops the views, like the panel's.
     func windowWillClose(_ notification: Notification) {
-        settings = nil // Drops the views, like the panel's.
+        if notification.object as? NSWindow === settings { settings = nil } else {
+            dashboard = nil
+            store.isDashboardOpen = false
+        }
     }
 
     @objc private func openActivityMonitor() {
@@ -132,7 +155,9 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         // Follow the system theme, not the menu bar's wallpaper tint.
         popover.appearance = NSApp.effectiveAppearance
         popover.delegate = self
-        let panel = NSHostingController(rootView: PanelView(store: store, machine: machine) { [weak self] in self?.showSettings() })
+        let panel = NSHostingController(rootView: PanelView(
+            store: store, machine: machine,
+            openDashboard: { [weak self] in self?.showDashboard() }, openSettings: { [weak self] in self?.showSettings() }))
         panel.sizingOptions = .preferredContentSize
         popover.contentViewController = panel
         // Without a size up front the panel opens empty, then grows upwards off the screen.

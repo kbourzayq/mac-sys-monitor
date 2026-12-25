@@ -69,7 +69,7 @@ struct SensorsPage: View {
         case .value(let fans):
             ForEach(Array(fans.enumerated()), id: \.offset) { index, fan in
                 Row(fans.count == 1 ? "Fan" : "Fan \(index + 1)", icon: "fan", iconColor: Palette.color(Palette.cyan)) {
-                    Text(fan.rpm < 1 ? "Off" : "\(Format.decimal(fan.rpm, places: 0)) rpm")
+                    Text(Format.rpm(fan.rpm))
                     Text("max \(Format.decimal(fan.maximum, places: 0))\(fan.rpm < 1 ? " rpm" : "")").foregroundStyle(Palette.dim)
                 }
             }

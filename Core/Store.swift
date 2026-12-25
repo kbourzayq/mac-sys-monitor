@@ -29,6 +29,11 @@ public final class Store {
     public private(set) var sensors: SensorReadings?
     /// Only since the Sensors page was opened, up to a minute.
     public private(set) var sensorHistory: [HistoryPoint] = []
+    public private(set) var charts = ChartHistory()
+    /// Rpm, for the top of the fan's chart.
+    public private(set) var fanMaximum: Double?
+    /// While true, the charts get sensor readings on every refresh instead of once a minute.
+    @ObservationIgnored public var isDashboardOpen = false
     /// Only what the menu bar shows. Nil while it shows no sensor.
     public private(set) var menuBarSensors: SensorReadings?
     public var preferences: Preferences {
@@ -46,6 +51,8 @@ public final class Store {
     @ObservationIgnored private let publicIPReader = PublicIPReader()
     @ObservationIgnored private let usage = AppUsageReader()
     @ObservationIgnored private let sensorReader = SensorReader()
+    @ObservationIgnored private var lastClocks: (awake: SuspendingClock.Instant, all: ContinuousClock.Instant)?
+    @ObservationIgnored private var lastMinute: ContinuousClock.Instant?
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var pageTasks: [Task<Void, Never>] = []
 
@@ -67,10 +74,32 @@ public final class Store {
                 let snapshot = await sampler.sample()
                 guard let self else { return }
                 self.menuBarSensors = await self.readMenuBarSensors()
+                await self.recordCharts(snapshot)
                 self.record(snapshot, at: .now)
                 try? await Task.sleep(for: self.interval, tolerance: .milliseconds(200))
             }
         }
+    }
+
+    private func recordCharts(_ snapshot: SystemSnapshot) async {
+        var readings: [Metric: Reading<Double>] = [
+            .cpu: snapshot.cpu.map(\.total), .memory: snapshot.memory.map { Double($0.used) },
+            .download: snapshot.network.map(\.down), .upload: snapshot.network.map(\.up),
+        ]
+        func add(_ sensors: SensorReadings) {
+            readings.merge([.chip: sensors.chip, .gpu: sensors.gpu, .fan: sensors.fan.map(\.rpm), .power: sensors.gpuPower]) { $1 }
+            fanMaximum = sensors.fan.value?.maximum ?? fanMaximum
+        }
+        let now = ContinuousClock.now, awake = SuspendingClock.now
+        if lastMinute.map({ now - $0 >= .seconds(59) }) ?? true {
+            lastMinute = now
+            add(await sensorReader.readMinute())
+        }
+        if isDashboardOpen { add(await sensorReader.read(temperatures: .chipAndGPU)) }
+        // One of the two clocks stops while the Mac sleeps.
+        let slept = lastClocks.map { (now - $0.all) - (awake - $0.awake) > .seconds(10) } ?? false
+        lastClocks = (awake, now)
+        charts.add(readings, at: .now, afterSleep: slept)
     }
 
     private func readMenuBarSensors() async -> SensorReadings? {

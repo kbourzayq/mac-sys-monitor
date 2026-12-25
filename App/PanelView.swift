@@ -34,6 +34,7 @@ let contentWidth: CGFloat = 280
 struct PanelView: View {
     let store: Store
     let machine: Machine
+    let openDashboard: () -> Void
     let openSettings: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var page = PanelPage.system
@@ -41,13 +42,9 @@ struct PanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
-                PageSwitch(page: $page)
-                Button(action: openSettings) {
-                    Image(systemName: "gearshape").foregroundStyle(Palette.dim).frame(width: 24, height: 28).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Settings")
-                .accessibilityLabel("Settings")
+                Segments(selection: $page, icon: \.icon)
+                button("Dashboard", icon: "chart.xyaxis.line", action: openDashboard)
+                button("Settings", icon: "gearshape", action: openSettings)
             }
             .frame(width: contentWidth)
             .padding(.top, 12)
@@ -66,24 +63,56 @@ struct PanelView: View {
         // The popover's own material shows through; the tint keeps text readable over any wallpaper.
         .background(Palette.background.opacity(reduceTransparency ? 1 : 0.5).ignoresSafeArea())
     }
+
+    private func button(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).foregroundStyle(Palette.dim).frame(width: 22, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
 }
 
-private struct PageSwitch: View {
-    @Binding var page: PanelPage
+private extension PanelPage {
+    var icon: (name: String, hue: Palette.Hue) {
+        switch self {
+        case .system: ("cpu", Palette.blue)
+        case .apps: ("square.stack.3d.up", Palette.teal)
+        case .sensors: ("thermometer.medium", Palette.red)
+        case .network: ("network", Palette.indigo)
+        }
+    }
+}
+
+/// Used by the panel, with icons, and by the Dashboard, without.
+struct Segments<Item: RawRepresentable<String> & CaseIterable & Hashable>: View {
+    @Binding var selection: Item
+    var icon: ((Item) -> (name: String, hue: Palette.Hue))?
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(PanelPage.allCases, id: \.self) { item in
-                Button { page = item } label: {
-                    Text(item.rawValue)
-                        .font(.system(size: 12, weight: item == page ? .semibold : .regular))
-                        .foregroundStyle(item == page ? Palette.ink : Palette.dim)
-                        .frame(maxWidth: .infinity).frame(height: 24)
-                        .background(item == page ? Palette.line : .clear, in: RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
+            ForEach(Array(Item.allCases), id: \.self) { item in
+                Button { selection = item } label: {
+                    VStack(spacing: 2) {
+                        if let icon = icon?(item) {
+                            Image(systemName: icon.name)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(item == selection ? Palette.color(icon.hue) : Palette.dim)
+                                .frame(height: 17)
+                                .accessibilityHidden(true)
+                        }
+                        Text(item.rawValue)
+                            .font(.system(size: icon == nil ? 12 : 11, weight: item == selection ? .semibold : .regular))
+                            .foregroundStyle(item == selection ? Palette.ink : Palette.dim)
+                            .fixedSize()
+                    }
+                    .frame(maxWidth: .infinity).frame(height: icon == nil ? 24 : 38)
+                    .background(item == selection ? Palette.line : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(item == page ? .isSelected : [])
+                .accessibilityAddTraits(item == selection ? .isSelected : [])
             }
         }
         .padding(2)
@@ -352,7 +381,7 @@ struct LastMinuteGraph: View {
                             CGPoint(x: size.width * (1 - (now - point.time) / Store.historyLength),
                                     y: bottom - (bottom - top) * point.value / fullScale)
                         }
-                        draw(points, as: item, bottom: bottom, in: context)
+                        context.drawLine(points, color: item.color, isFilled: item.isFilled, bottom: bottom)
                     }
                 }
             }
@@ -368,20 +397,22 @@ struct LastMinuteGraph: View {
         .accessibilityLabel(label)
         .accessibilityValue(summary)
     }
+}
 
-    private func draw(_ points: [CGPoint], as item: Series, bottom: CGFloat, in context: GraphicsContext) {
+extension GraphicsContext {
+    func drawLine(_ points: [CGPoint], color: Color, isFilled: Bool, bottom: CGFloat) {
         var line = Path()
         line.addLines(points)
         // A lone reading between two gaps still shows, as a dot.
         if points.count == 1 { line.addLine(to: points[0]) }
-        if item.isFilled {
+        if isFilled {
             var area = line
             area.addLine(to: CGPoint(x: points[points.count - 1].x, y: bottom))
             area.addLine(to: CGPoint(x: points[0].x, y: bottom))
             area.closeSubpath()
-            context.fill(area, with: .color(item.color.opacity(0.14)))
+            fill(area, with: .color(color.opacity(0.14)))
         }
-        context.stroke(line, with: .color(item.color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
     }
 }
 

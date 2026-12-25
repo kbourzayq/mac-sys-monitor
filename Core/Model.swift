@@ -17,7 +17,7 @@ extension Reading {
         do throws(ReadError) { self = .value(try read()) } catch { self = .unavailable(error.reason) }
     }
 
-    func map<New: Sendable>(_ transform: (Value) -> New) -> Reading<New> {
+    public func map<New: Sendable>(_ transform: (Value) -> New) -> Reading<New> {
         switch self {
         case .value(let value): .value(transform(value))
         case .unavailable(let reason): .unavailable(reason)

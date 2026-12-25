@@ -42,6 +42,10 @@ The next section was checked on this Mac. In the later ones, some figures come f
 - Reading all 176 sensors takes 5.6 ms of CPU, so the menu bar reads only the chip's.
 - Keep the live preview in a view of its own: inside the form it redrew the whole window on every reading (0.87 % against 0.49 %, side by side).
 - Launch at login is offered only when the app is in an Applications folder. Not tried yet: turning it on.
+- Dashboard history: averages per 10 s for the hour and per 4 min for the day, both filled as readings arrive. Drawn with `Canvas` like the panel's graph, not Swift Charts.
+- Sleep is noticed by comparing `ContinuousClock` with `SuspendingClock`, which stops during sleep. Not tried yet with a real sleep.
+- Cost, Release code, 15 s each, so rough: 0.15 % of one core before the Dashboard is opened, about 1.5 % while open, 0.13 to 0.22 % after closing it. Moving the pointer over the charts costs more.
+- Size a window before `center()`: a SwiftUI window is still empty then, and the Dashboard opened partly off the screen.
 
 ## Rules
 1. Never invent a reading. Missing data is `unavailable(reason)`, shown as "—" with the reason on hover. Never 0, never another sensor.

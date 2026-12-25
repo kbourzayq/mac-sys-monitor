@@ -7,29 +7,44 @@ public actor SensorReader {
     private var temperatureKeys: [UInt32] = []
     private var energy: EnergyCounter?
     private var meter = PowerMeter()
+    private var minuteMeter = PowerMeter(longestWindow: 90)
 
-    public enum Temperatures: Sendable { case all, chip, none }
+    public enum Temperatures: Sendable { case all, chipAndGPU, chip, none }
 
     public init() {}
 
     /// Skips what isn't asked for: reading every sensor costs about ten times as much as the chip's.
     public func read(temperatures: Temperatures = .all, fans wantsFans: Bool = true, power wantsPower: Bool = true) -> SensorReadings {
-        let skipped = "Not measured"
+        read(temperatures, fans: wantsFans, power: wantsPower ? gpuPower(&meter) : .unavailable(Self.skipped))
+    }
+
+    /// For the charts, once a minute. GPU power is the average since the last one.
+    public func readMinute() -> SensorReadings {
+        read(.chipAndGPU, fans: true, power: gpuPower(&minuteMeter))
+    }
+
+    private static let skipped = "Not measured"
+
+    private func read(_ temperatures: Temperatures, fans wantsFans: Bool, power: Reading<Double>) -> SensorReadings {
         let opened = Reading { () throws(ReadError) in try open() }
-        let power = wantsPower ? gpuPower() : .unavailable(skipped)
         if let reason = opened.reason {
             return SensorReadings(temperatures: .unavailable(reason), fans: .unavailable(reason), gpuPower: power)
         }
         let keys: [UInt32] = switch temperatures {
         case .all: temperatureKeys
-        case .chip: temperatureKeys.filter { SensorReadings.chipPrefixes.contains(String(Self.name($0).prefix(2))) }
+        case .chip: keys(SensorReadings.chipPrefixes)
+        case .chipAndGPU: keys(SensorReadings.chipPrefixes + SensorReadings.gpuPrefixes)
         case .none: []
         }
         let sensors = keys.compactMap { key in
             float(key).flatMap { Calculator.isPlausible(celsius: $0) ? TemperatureSensor(code: Self.name(key), celsius: $0) : nil }
         }
         return SensorReadings(temperatures: sensors.isEmpty ? .unavailable("The temperature sensors did not answer") : .value(sensors),
-                              fans: wantsFans ? fans() : .unavailable(skipped), gpuPower: power)
+                              fans: wantsFans ? fans() : .unavailable(Self.skipped), gpuPower: power)
+    }
+
+    private func keys(_ prefixes: [String]) -> [UInt32] {
+        temperatureKeys.filter { prefixes.contains(String(Self.name($0).prefix(2))) }
     }
 
     private func fans() -> Reading<[Fan]> {
@@ -44,7 +59,7 @@ public actor SensorReader {
         return .value(fans)
     }
 
-    private func gpuPower() -> Reading<Double> {
+    private func gpuPower(_ meter: inout PowerMeter) -> Reading<Double> {
         if energy == nil { energy = EnergyCounter() }
         guard let joules = energy?.joules() else { return .unavailable("macOS did not return GPU energy") }
         return meter.update(joules: joules, at: .now)

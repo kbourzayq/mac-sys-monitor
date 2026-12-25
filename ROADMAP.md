@@ -33,11 +33,11 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Colourful icons, with a switch for the menu bar
 
 ## Version 5: Dashboard
-- [ ] Window with charts for CPU, memory, power, temperature, network and fans
-- [ ] Last hour and last 24 hours
-- [ ] Hover any chart to see all values at that moment
-- [ ] Gaps shown clearly, with the reason
-- [ ] Diagnostics table showing where every number comes from
+- [x] Window with charts for CPU, memory, power, temperature, network and fans
+- [x] Last hour and last 24 hours
+- [x] Hover any chart to see all values at that moment
+- [x] Gaps shown clearly, with the reason
+- [x] Diagnostics table showing where every number comes from
 
 ## Version 6: Alerts as notifications (off by default)
 - [ ] High temperature

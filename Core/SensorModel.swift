@@ -21,9 +21,17 @@ public struct SensorReadings: Sendable {
     public let gpuPower: Reading<Double>
 
     // shortcut: some older chips report fast cores only while busy, so "chip" may jump there; revisit when tested on one.
-    static let chipPrefixes = ["Tp", "Te"]
+    static let chipPrefixes = ["Tp", "Te"], gpuPrefixes = ["Tg"]
     public var chip: Reading<Double> { average(Self.chipPrefixes, of: "the chip") }
-    public var gpu: Reading<Double> { average(["Tg"], of: "the GPU") }
+    public var gpu: Reading<Double> { average(Self.gpuPrefixes, of: "the GPU") }
+
+    /// The fastest, when there are two.
+    public var fan: Reading<Fan> {
+        switch fans {
+        case .unavailable(let reason): .unavailable(reason)
+        case .value(let fans): fans.max { $0.rpm < $1.rpm }.map { .value($0) } ?? .unavailable("This Mac has no fan")
+        }
+    }
 
     private func average(_ prefixes: [String], of what: String) -> Reading<Double> {
         switch temperatures {

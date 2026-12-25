@@ -50,6 +50,10 @@ public enum Format {
         fraction > 0 && fraction < 0.005 ? "<1%" : percent(fraction)
     }
 
+    public static func rpm(_ rpm: Double) -> String {
+        rpm < 1 ? "Off" : "\(decimal(rpm, places: 0)) rpm"
+    }
+
     public static func watts(_ watts: Double) -> String {
         if watts > 0 && watts < 0.01 { return "<\(decimal(0.01, places: 2)) W" }
         return "\(decimal(watts, places: watts < 1 ? 2 : 1)) W"

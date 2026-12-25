@@ -54,8 +54,7 @@ struct MenuBarGlyph: Equatable {
                 text(sensors?.chip.value.map { Format.degrees($0, inFahrenheit: preferences.usesFahrenheit) },
                      widest: preferences.usesFahrenheit ? "188°" : "88°")
             case .fan:
-                // The fastest, when there are two.
-                let fan = sensors?.fans.value?.map(\.rpm).max()
+                let fan = sensors?.fan.value?.rpm
                 text(fan.map { $0 < 1 ? "Off" : Format.decimal($0, places: 0) }, widest: "Off")
             case .power: text(sensors?.gpuPower.value.map(Format.watts), widest: Format.watts(0.88))
             }
