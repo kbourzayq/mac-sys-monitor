@@ -1,0 +1,131 @@
+# Technical notes
+
+What we need to know when building the features in [ROADMAP.md](ROADMAP.md).
+
+- **Assumed stack:** Swift 6, SwiftUI + AppKit, Swift Charts, XcodeGen, no third-party packages, macOS 14+, Apple Silicon only, not on the App Store (its sandbox blocks the temperature, fan and power sources).
+- **Before building on a source:** test it on this Mac first (macOS 27.3.1).
+
+The next section was checked on this Mac. In the later ones, some figures come from an M2 Pro instead: check them here before relying on them.
+
+## Checked on this Mac (Apple M5, macOS 27.3.1, 25 December 2026)
+- All Version 1 sources return data: CPU ticks, core types, memory, swap, pressure, thermal state, load, uptime.
+- 10 cores: IDs 0–5 are "E", 6–9 are "P". IDs arrive as numbers, types as NUL-terminated bytes.
+- **Difference:** the M5 calls its fast cores "Super", not "Performance" (`hw.perflevel0.name`); the core type is still "P". Show the name from `hw.perflevel{0,1}.name`.
+- `host_processor_info` order matches those IDs: background-only load landed on cores 0–5.
+- Building works with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild ...`. It prints simulator and device plug-in errors (Xcode's extra components are out of date); they don't affect a Mac app.
+- Compared with Activity Monitor: CPU (50 % vs 49.9 % under steady load), app, wired, compressed, cached and swap all agree.
+- **"Used" is lower than Activity Monitor's on purpose.** Theirs is total − free − file-backed (23.40 GB when ours said 21.25). It counts purgeable memory as both used and cached, plus about 0.8 GB that belongs to no category. Ours is app + wired + compressed, so it matches the bar.
+- The panel is an `NSPopover` with `animates = false`: clicks during the half-second closing animation were lost.
+- Set the popover's `contentSize` before showing it. Otherwise SwiftUI content opens at almost zero size and grows upwards off the screen: "shown" but invisible. Check the window's frame, not only `isVisible`.
+- Version 1 idle cost, Release, 2 s refresh, panel closed: 0.075 % of one core over 4 minutes and 0.06 % over 2 minutes, 30 MB footprint. The 10-minute run had the panel opened several times, and came to 0.39 % including that.
+- Not seen yet: swap in use, pressure above normal, thermal state above nominal.
+
+## Rules
+1. Never invent a reading. Missing data is `unavailable(reason)`, shown as "—" with the reason on hover. Never 0, never another sensor.
+2. Hardware readers are stateless and sit behind protocols. All delta maths is pure and tested with fakes.
+3. Sample expensive things only while something on screen, a menu bar extra or an alert needs them.
+4. No SMC writes and no admin rights by default.
+
+## Structure
+
+```
+App (AppKit + SwiftUI)   status item, popover, Dashboard, Settings, notifications
+Core (no UI)             readers -> calculators -> Sampler (actor) -> SystemSnapshot
+                         -> Store (@MainActor @Observable, one loop) -> history, alerts, UI
+Tests                    calculators, parsers, failures, a few live checks
+```
+
+Core must be a **static** framework: ad-hoc signing with Hardened Runtime rejects a dynamic one in Release, and Debug hides it.
+
+## Data sources
+
+| Reading | Source | Watch out for |
+|---|---|---|
+| CPU | `host_processor_info(PROCESSOR_CPU_LOAD_INFO)`, tick deltas | Ticks are 32-bit and wrap: use `&-`. Count nice as user. Free the buffer with `vm_deallocate` |
+| Core types | IORegistry `IODeviceTree:/cpus`, `logical-cpu-id` and `cluster-type` ("E"/"P") | The ID can be a number or little-endian bytes; the type is NUL-terminated bytes. Unknown stays unknown |
+| Memory | `host_statistics64(HOST_VM_INFO64)`, `hw.memsize`, `vm.swapusage` | app = internal − purgeable; cached = external + purgeable; used = app + wired + compressed |
+| Memory pressure | `kern.memorystatus_vm_pressure_level` | 1 normal, 2 warning, 4 critical |
+| Thermal state | `ProcessInfo.thermalState` | Coarse, but the only official thermal signal |
+| Load, uptime | `getloadavg`, `kern.boottime` | |
+| GPU power | IOReport "Energy Model", channel `GPU Energy` | Undocumented. Steps about once a second |
+| CPU, ANE, DRAM power | IOReport `CPU Energy`, `ANE<n>`, `DRAM<n>` | **Frozen on macOS 27 without admin** |
+| Temperatures, fans | AppleSMC user client | Undocumented. See SMC below |
+| Processes | `proc_listallpids`, `proc_pid_rusage(RUSAGE_INFO_V6)` | CPU times are Mach ticks (× `mach_timebase_info`). Memory `ri_phys_footprint`, energy `ri_energy_nj`. EPERM = hidden root process |
+| Grouping helpers under apps | `responsibility_get_pid_responsible_for_pid` via `dlsym` | Undocumented. If missing, each process stands alone |
+| Network bytes | sysctl `[CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, index, IFDATA_GENERAL]` into `ifmibdata` | **Not** `getifaddrs` or `NET_RT_IFLIST2`: on macOS 27 they're cut to 32 bits and rounded to 1 KiB |
+| Primary interface, router, DNS | `SCDynamicStore` `State:/Network/Global/IPv4`, `/IPv6`, `/DNS` | Use change notifications; prefer IPv4's interface |
+| Interface names | `SCNetworkInterfaceCopyAll` | About 4 ms: cache until a new interface name appears |
+| Addresses | `getifaddrs` + `getnameinfo` | Hide loopback, `169.254.*`, `fe80:`. A `utun`/`ipsec`/`ppp` with a routable address is a VPN |
+| Wi-Fi | CoreWLAN `CWWiFiClient` | No network name without Location permission |
+| Public IP | `https://ipv4.icanhazip.com`, `https://ipv6.icanhazip.com` | Validate with `inet_pton`; 5 s timeout; cache 10 min, retry failures after 1 min; refetch if the interface changes |
+| Per-app traffic | `/usr/bin/nettop -L 1 -n -x -J bytes_in,bytes_out` | See nettop below |
+
+## SMC (temperatures and fans, read-only)
+- Open `AppleSMC` with `IOServiceOpen` type 0, then `IOConnectCallStructMethod` selector 2, with an 80-byte struct for input and output.
+- Offsets: key 0, data size 28, data type 32, result 40, command 42, index 44, bytes 48 (max 32). Multi-byte fields are native little-endian, including the key's four-character code.
+- Commands: read bytes 5, key from index 8, key info 9. Check the result byte even when the call succeeds; 132 means no such key.
+- `#KEY` holds the key count, a big-endian UInt32. Enumerate once (~2,360 keys, ~30 ms), filter by name before asking for key info, keep only type `flt `.
+- Decode: `flt ` little-endian float; `ui8 `/`ui16`/`ui32` big-endian; `sp78` signed ÷ 256; `fpe2` ÷ 4.
+- Groups, case-sensitive: `Tp` P-cores, `Tg` GPU, `Te` other die. Ignore `Tf` (stuck at 88.2 °C), `TPD`, and HID sensors (don't follow load).
+- Keep only 20–110 °C. P-core sensors report only while those cores are busy; idle placeholders are 0–8.4 °C.
+- Chip temperature = average of `Te` + `Tg`, so it doesn't jump when P-cores wake. Orange from 60 °C, red from 70 °C.
+- Fans: `FNum`, then `F{n}Ac`/`F{n}Mn`/`F{n}Mx` for actual/min/max. 0 rpm is normal: show "Off".
+
+## IOReport (power)
+- `dlopen("/usr/lib/libIOReport.dylib")`: it's in the shared cache, so there's no file on disk. Never link it.
+- Symbols: `IOReportCopyChannelsInGroup`, `IOReportCreateSubscription`, `IOReportCreateSamples`, `IOReportChannelGetChannelName`, `IOReportChannelGetUnitLabel`, `IOReportSimpleGetIntegerValue`.
+- Copy/Create results are owned (+1); the two Get string results are not. Subscribe only to the channels we use.
+- Read each channel's unit (nJ, µJ, mJ, J). Watts = energy change ÷ time since the counter last changed.
+- Trust a counter only while it advances. Unchanged for 10 s (150 s for the once-a-minute read) means unavailable. CPU decides for CPU, ANE and DRAM; GPU is judged alone.
+- Discard the first change after any new baseline (it once showed as 482 W), and wait for windows of at least 0.9 s.
+
+## nettop (per-app traffic)
+- Run once per sample (~10 ms). Streaming mode uses ~140 % of a core.
+- Format: header `,bytes_in,bytes_out,`; a process line `name.pid,in,out,`; then its connections `tcp4 a:1<->b:2,in,out,`.
+- Names can contain dots and spaces: the pid follows the **last** dot. Parse numbers from the right. Empty counts are listening sockets. Add up duplicate endpoints.
+- Track growth per connection, not per process: process totals drop when a connection closes. A new connection counts in full.
+- If the format is unexpected, reject all of it.
+- Transfers that start and finish between samples are missed; say so in the docs.
+
+## powermetrics (optional)
+- Exact command: `/usr/bin/powermetrics -f plist -s cpu_power,gpu_power -i 1000 -n -1 -b 1 --handle-invalid-values`
+- Sudo rule in `/etc/sudoers.d/`, one line, checked with `visudo -c` before installing:
+  `<user> ALL=(root) NOPASSWD: /usr/bin/powermetrics -f plist -s cpu_power\,gpu_power -i 1000 -n -1 -b 1 --handle-invalid-values`
+- No wildcards: options like `-o` could write files as root. The rule lets any program running as you run that one command.
+- Check with `sudo -n -l <command>`, which never prompts. Start with `sudo -n`. Stop as soon as nothing shows power.
+- Output is NUL-separated plists: `processor.cpu_power`, `gpu_power`, `ane_power` in mW, plus `elapsed_ns`. No memory power, so on macOS 27 memory comes only from IOReport, whose counters may wake while powermetrics runs.
+- Ignore samples older than 3 s or covering less than 0.5 s or more than 2 s. Wait 10 s before relaunching after an exit.
+
+## Sampling and history
+- One loop, first sample 0.5 s after launch. If something on screen just sampled (under ¾ of an interval ago), the loop waits.
+- Dropping a reading drops its baseline, so it starts fresh later. Network gaps over 15 s also start fresh.
+- Key processes by pid + start time, since pids are reused.
+- Once a minute with everything closed, read temperatures, fans and GPU power for the 24 h charts, using a **separate** energy tracker so its baseline survives.
+- Charts: ~360 buckets. Break the line at gaps longer than max(150 s, 2.5 buckets). Minute averages skip missing samples and never turn them into 0.
+- Alerts: no reading, or a pause over 30 s, restarts the "sustained" timer.
+
+## Number formats
+- Memory is binary but labelled GB, like Activity Monitor. Network is decimal (1 KB = 1,000 bytes).
+- Tiny traffic is "<1 KB/s", not 0. Power under 1 W gets two decimals.
+- App CPU: 100 % is one core. Network graph full scale never drops below 16 KB/s.
+
+## Performance
+Budget at rest, 2 s refresh: **under 0.3 % and 40 MB**.
+- Don't set the status item's `button.image` on every sample: AppKit re-snapshots it (0.42 % vs 0.17 %). Keep a blank image of the right size and swap a `CALayer`'s contents.
+- Draw into one bitmap at the display's scale, and set the bitmap's size **before** creating the graphics context, or it's half size on Retina.
+- Resolve colours under the vibrant menu bar appearance, and skip redraws when nothing changed.
+- Cache measured text widths. Create windows and touch `UNUserNotificationCenter` only when first needed.
+- Rebuild charts once per bucket, not per sample (8.5 % → 2 %).
+- Compare 10-minute runs with every window closed; 3-minute runs vary too much.
+
+## macOS traps
+- Launch at login (`SMAppService.mainApp`) registers whichever copy is running: install to `/Applications` first.
+- Menu bar apps must call `NSApp.activate()` and make their window key to come forward.
+- System green and orange are too pale on light backgrounds. Use darker ones in light mode, such as `#13692C` and `#8F4700`.
+- A display with a different menu bar tint may get the wrong item colours, since one image serves all displays.
+
+## Mistakes to avoid
+1. **Crash risk:** stopping a child process that is stored but not launched yet raises an exception. Make launch and stop one serialized step, and test it.
+2. **Fake readings:** if a failed swap read became 0, or a failed pressure read "normal", the memory alert could silently never fire. Report both as unavailable.
+3. **Rate spikes:** two samples moments apart distort network and per-app rates. Give every delta tracker a minimum window, not just power.
+4. **Blocked sampling:** a hanging `nettop` inside the sampler would hold up every reading for 2 s or more. Run it separately and make sure a stuck one is really killed.

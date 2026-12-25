@@ -1,0 +1,54 @@
+name: MacSysMonitor
+options:
+  bundleIdPrefix: local.macsysmonitor
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    ARCHS: arm64
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  MacSysMonitor:
+    type: application
+    platform: macOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_NAME: Mac Sys Monitor
+        PRODUCT_MODULE_NAME: MacSysMonitor
+        PRODUCT_BUNDLE_IDENTIFIER: local.macsysmonitor.app
+        ENABLE_HARDENED_RUNTIME: YES
+        INFOPLIST_KEY_LSUIElement: YES
+    dependencies:
+      - target: MonitorCore
+        embed: false
+  MonitorCore:
+    type: framework
+    platform: macOS
+    sources: [Core]
+    settings:
+      base:
+        # Static: Hardened Runtime with ad-hoc signing rejects a dynamic framework in Release.
+        MACH_O_TYPE: staticlib
+  MonitorCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    dependencies:
+      - target: MonitorCore
+        embed: false
+schemes:
+  MacSysMonitor:
+    build:
+      targets:
+        MacSysMonitor: all
+        MonitorCoreTests: [test]
+    test:
+      targets: [MonitorCoreTests]
