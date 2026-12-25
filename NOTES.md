@@ -41,6 +41,7 @@ The next section was checked on this Mac. In the later ones, some figures come f
 - Cost, Release, panel closed: default at 2 s 0.20 % of one core, default at 1 s 0.30 %, everything in the menu bar at 2 s 0.63 % (20 s each, so rough). Settings open and untouched: about 0.5 %, up to 8 % while clicking around in it.
 - Reading all 176 sensors takes 5.6 ms of CPU, so the menu bar reads only the chip's.
 - Keep the live preview in a view of its own: inside the form it redrew the whole window on every reading (0.87 % against 0.49 %, side by side).
+- `Scripts/install.sh` builds the app, puts it in `/Applications` and opens it. It keeps no second copy in `build/`, and a failed build leaves the installed app alone.
 - Launch at login is offered only when the app is in an Applications folder. Not tried yet: turning it on.
 - Dashboard history: averages per 10 s for the hour and per 4 min for the day, both filled as readings arrive. Drawn with `Canvas` like the panel's graph, not Swift Charts.
 - Sleep is noticed by comparing `ContinuousClock` with `SuspendingClock`, which stops during sleep. Not tried yet with a real sleep.
