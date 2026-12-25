@@ -25,7 +25,7 @@ public actor AppTrafficReader {
         guard let traffic = Calculator.traffic(from: old.connections, to: connections, seconds: (now - old.time) / .seconds(1)) else {
             return .unavailable("Measuring app traffic")
         }
-        return .value(Calculator.topApps(traffic, count: count, owner: Self.owner))
+        return .value(Calculator.topApps(traffic, count: count, owner: { AppOwner.find($0.pid, fallbackName: $0.name) }))
     }
 
     // shortcut: blocks one background thread for up to 2 s, make it asynchronous if more tools are run this way.
@@ -49,19 +49,5 @@ public actor AppTrafficReader {
             return .unavailable("\(process.executableURL!.lastPathComponent) did not finish")
         }
         return .value(String(decoding: data, as: UTF8.self))
-    }
-
-    /// The app a helper works for, such as Safari for its networking process.
-    private static func owner(_ item: AppTraffic) -> (pid: Int32, name: String) {
-        typealias Lookup = @convention(c) (Int32) -> Int32
-        // Undocumented, so it may be missing: then each process stands alone.
-        let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
-        let found = symbol.map { unsafeBitCast($0, to: Lookup.self)(item.pid) } ?? item.pid
-        let pid = found > 0 ? found : item.pid
-        var path = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        let length = proc_pidpath(pid, &path, UInt32(path.count))
-        // nettop shortens names, so take the full one from the path.
-        let name = length > 0 ? String(decoding: path.prefix(Int(length)), as: UTF8.self).split(separator: "/").last.map(String.init) : nil
-        return (pid, name ?? item.name)
     }
 }

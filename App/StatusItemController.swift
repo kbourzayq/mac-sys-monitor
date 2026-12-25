@@ -109,6 +109,6 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     func popoverDidClose(_ notification: Notification) {
         popoverClosedAt = ProcessInfo.processInfo.systemUptime
         popover = nil // Drops the views, so a closed panel costs nothing.
-        store.closeNetworkPage() // The views don't always get to say they disappeared.
+        store.open(nil)
     }
 }

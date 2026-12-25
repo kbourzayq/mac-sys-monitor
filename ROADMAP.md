@@ -18,10 +18,10 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Top 5 apps using the network
 
 ## Version 3: Temperature, fans, power and apps
-- [ ] Chip and GPU temperature, with a list of all sensors
-- [ ] Fan speeds
-- [ ] GPU power
-- [ ] Top 5 apps by CPU, memory or power
+- [x] Chip and GPU temperature, with a list of all sensors
+- [x] Fan speeds
+- [x] GPU power
+- [x] Top 5 apps by CPU, memory or power
 
 ## Version 4: Settings
 - [ ] Launch at login

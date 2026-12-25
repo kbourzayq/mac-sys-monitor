@@ -28,7 +28,7 @@ struct PanelView: View {
     let store: Store
     let machine: Machine
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var page = Page.system
+    @State private var page = PanelPage.system
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,9 +36,12 @@ struct PanelView: View {
             ForEach(store.alerts, id: \.self) { AlertMessage(alert: $0) }
             switch page {
             case .system: SystemPage(store: store, machine: machine)
+            case .apps: AppsPage(store: store)
+            case .sensors: SensorsPage(store: store, machine: machine)
             case .network: NetworkPage(store: store)
             }
         }
+        .onChange(of: page) { store.open(page) }
         .font(.system(size: 13))
         .monospacedDigit()
         .foregroundStyle(Palette.ink)
@@ -47,20 +50,14 @@ struct PanelView: View {
     }
 }
 
-private enum Page: String, CaseIterable {
-    case system = "System", network = "Network"
-
-    var icon: String { self == .system ? "cpu" : "network" }
-}
-
 private struct PageSwitch: View {
-    @Binding var page: Page
+    @Binding var page: PanelPage
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Page.allCases, id: \.self) { item in
+            ForEach(PanelPage.allCases, id: \.self) { item in
                 Button { page = item } label: {
-                    Label(item.rawValue, systemImage: item.icon)
+                    Text(item.rawValue)
                         .font(.system(size: 12, weight: item == page ? .semibold : .regular))
                         .foregroundStyle(item == page ? Palette.ink : Palette.dim)
                         .frame(maxWidth: .infinity).frame(height: 24)

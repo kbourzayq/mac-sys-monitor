@@ -31,6 +31,16 @@ public enum Format {
         return "\(speed.number) \(speed.unit)"
     }
 
+    /// Per app, where 100% is one core and a little is not nothing.
+    public static func appPercent(_ fraction: Double) -> String {
+        fraction > 0 && fraction < 0.005 ? "<1%" : percent(fraction)
+    }
+
+    public static func watts(_ watts: Double) -> String {
+        if watts > 0 && watts < 0.01 { return "<\(decimal(0.01, places: 2)) W" }
+        return "\(decimal(watts, places: watts < 1 ? 2 : 1)) W"
+    }
+
     public static func decimal(_ value: Double, places: Int) -> String {
         value.formatted(.number.precision(.fractionLength(places)))
     }

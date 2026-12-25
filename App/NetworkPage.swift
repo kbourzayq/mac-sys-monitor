@@ -23,8 +23,6 @@ struct NetworkPage: View {
             Palette.line.frame(height: 1)
             PanelSection { topApps(store.topApps ?? .unavailable(Self.waiting)) }
         }
-        .onAppear { store.openNetworkPage() }
-        .onDisappear { store.closeNetworkPage() }
     }
 
     // MARK: Speed
@@ -160,22 +158,15 @@ struct NetworkPage: View {
         }
     }
 
-    @ViewBuilder private func app(_ traffic: AppTraffic) -> some View {
-        let running = NSRunningApplication(processIdentifier: traffic.pid)
-        let name = running?.localizedName ?? traffic.name
+    private func app(_ traffic: AppTraffic) -> some View {
         HStack(spacing: 8) {
-            if let icon = running?.icon {
-                Image(nsImage: icon).resizable().frame(width: 18, height: 18)
-            } else {
-                RowIcon(name: "gearshape", color: Palette.dim)
-            }
-            Text(name).lineLimit(1).help(name)
+            AppLabel(pid: traffic.pid, name: traffic.name)
             Spacer(minLength: 0)
             Text(Format.speedText(traffic.rate.down))
             Text(Format.speedText(traffic.rate.up)).foregroundStyle(Palette.dim).frame(width: 65, alignment: .trailing)
         }
         .accessibilityElement()
-        .accessibilityLabel(name)
+        .accessibilityLabel(AppLabel.name(traffic.pid, traffic.name))
         .accessibilityValue("Download \(Format.speedText(traffic.rate.down)), upload \(Format.speedText(traffic.rate.up))")
     }
 }

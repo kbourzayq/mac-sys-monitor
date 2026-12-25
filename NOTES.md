@@ -31,6 +31,11 @@ The next section was checked on this Mac. In the later ones, some figures come f
 - With that VPN on, macOS lists each DNS server twice, the second as `::ffff:` IPv6. Show it once.
 - In Top apps, traffic through a VPN counts for both the app and the VPN's own process, so the rows can add up to more than the total.
 - Not seen yet for the network: a second physical connection, being offline, 6 GHz Wi-Fi.
+- All Version 3 sources work without admin rights: 2,906 sensor keys listed in 20–34 ms, 176 temperatures of which 141 plausible, one fan (0 rpm when cool, max 6,550), GPU energy. CPU, ANE and DRAM energy are frozen, as expected on macOS 27.
+- **Different from the M2 Pro:** on the M5 the `Tp` sensors also work when idle, so "Chip" is the average of `Tp` + `Te`. Four busy fast cores for 7 s: `Tp` +17°, `Tg` +8°, `Te` +6°. With efficiency cores busy, `Te` rose most, but only by 0.3°: weaker evidence for that name.
+- Apps: one busy process read as 100 % and was credited to the app that started it; `top` said 94 % over a slightly different window. macOS let us read 816 of 1,164 processes; `WindowServer` and `kernel_task` are among the hidden ones.
+- Cost with the page open: Apps 1.7 % of one core, Sensors 0.9 %. Nothing of either runs while the panel is closed. Idle with Version 3: 0.22 % and 34 MB over one minute, unchanged; about 48 MB for a short while after closing the panel.
+- Not seen yet for sensors: a spinning fan, a Mac with two fans or none, other chips.
 
 ## Rules
 1. Never invent a reading. Missing data is `unavailable(reason)`, shown as "—" with the reason on hover. Never 0, never another sensor.
@@ -85,7 +90,7 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 
 ## IOReport (power)
 - `dlopen("/usr/lib/libIOReport.dylib")`: it's in the shared cache, so there's no file on disk. Never link it.
-- Symbols: `IOReportCopyChannelsInGroup`, `IOReportCreateSubscription`, `IOReportCreateSamples`, `IOReportChannelGetChannelName`, `IOReportChannelGetUnitLabel`, `IOReportSimpleGetIntegerValue`.
+- Symbols: `IOReportCopyChannelsInGroup`, `IOReportCreateSubscription`, `IOReportCreateSamples`, `IOReportChannelGetChannelName`, `IOReportChannelGetUnitLabel`, `IOReportSimpleGetIntegerValue`. C signatures are in `Core/SensorReader.swift`.
 - Copy/Create results are owned (+1); the two Get string results are not. Subscribe only to the channels we use.
 - Read each channel's unit (nJ, µJ, mJ, J). Watts = energy change ÷ time since the counter last changed.
 - Trust a counter only while it advances. Unchanged for 10 s (150 s for the once-a-minute read) means unavailable. CPU decides for CPU, ANE and DRAM; GPU is judged alone.
