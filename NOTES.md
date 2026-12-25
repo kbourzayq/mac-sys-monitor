@@ -46,6 +46,7 @@ The next section was checked on this Mac. In the later ones, some figures come f
 - Sleep is noticed by comparing `ContinuousClock` with `SuspendingClock`, which stops during sleep. Not tried yet with a real sleep.
 - Cost, Release code, 15 s each, so rough: 0.15 % of one core before the Dashboard is opened, about 1.5 % while open, 0.13 to 0.22 % after closing it. Moving the pointer over the charts costs more.
 - Size a window before `center()`: a SwiftUI window is still empty then, and the Dashboard opened partly off the screen.
+- The app icon is drawn by `Scripts/AppIcon.swift`, which writes every size into the asset catalog. The 16 and 32 point sizes leave out the levels and the glow.
 
 ## Rules
 1. Never invent a reading. Missing data is `unavailable(reason)`, shown as "—" with the reason on hover. Never 0, never another sensor.
