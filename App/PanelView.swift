@@ -1,7 +1,7 @@
 import MonitorCore
 import SwiftUI
 
-private enum Palette {
+enum Palette {
     static let background = color(0xFFFFFF, 0x1E1F22)
     static let ink = color(0x1B1D1C, 0xECEEED)
     // Shades of the text colour, because the panel is translucent and its backdrop varies.
@@ -22,24 +22,22 @@ private enum Palette {
     }
 }
 
-private let contentWidth: CGFloat = 280
+let contentWidth: CGFloat = 280
 
 struct PanelView: View {
     let store: Store
     let machine: Machine
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    private func reading<T>(_ path: KeyPath<SystemSnapshot, Reading<T>>) -> Reading<T> {
-        store.snapshot?[keyPath: path] ?? .unavailable("Waiting for the first reading")
-    }
+    @State private var page = Page.system
 
     var body: some View {
         VStack(spacing: 0) {
-            section { cpu(reading(\.cpu)) }
-            Palette.line.frame(height: 1)
-            section { memory(reading(\.memory)) }
-            Palette.line.frame(height: 1)
-            section { system }
+            PageSwitch(page: $page)
+            ForEach(store.alerts, id: \.self) { AlertMessage(alert: $0) }
+            switch page {
+            case .system: SystemPage(store: store, machine: machine)
+            case .network: NetworkPage(store: store)
+            }
         }
         .font(.system(size: 13))
         .monospacedDigit()
@@ -47,19 +45,74 @@ struct PanelView: View {
         // The popover's own material shows through; the tint keeps text readable over any wallpaper.
         .background(Palette.background.opacity(reduceTransparency ? 1 : 0.5).ignoresSafeArea())
     }
+}
 
-    private func section(@ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 0, content: content)
-            .frame(width: contentWidth)
-            .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+private enum Page: String, CaseIterable {
+    case system = "System", network = "Network"
+
+    var icon: String { self == .system ? "cpu" : "network" }
+}
+
+private struct PageSwitch: View {
+    @Binding var page: Page
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Page.allCases, id: \.self) { item in
+                Button { page = item } label: {
+                    Label(item.rawValue, systemImage: item.icon)
+                        .font(.system(size: 12, weight: item == page ? .semibold : .regular))
+                        .foregroundStyle(item == page ? Palette.ink : Palette.dim)
+                        .frame(maxWidth: .infinity).frame(height: 24)
+                        .background(item == page ? Palette.line : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(item == page ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Palette.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+        .frame(width: contentWidth)
+        .padding(.top, 12)
+    }
+}
+
+private struct AlertMessage: View {
+    let alert: SystemAlert
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            RowIcon(name: alert.icon, color: Palette.warning).font(.system(size: 15, weight: .medium))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(alert.title).fontWeight(.semibold)
+                Text(alert.advice).font(.system(size: 12)).foregroundStyle(Palette.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(width: contentWidth)
+        .background(Palette.warning.opacity(0.16), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.top, 10)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct SystemPage: View {
+    let store: Store
+    let machine: Machine
+
+    private func reading<T>(_ path: KeyPath<SystemSnapshot, Reading<T>>) -> Reading<T> {
+        store.snapshot?[keyPath: path] ?? .unavailable("Waiting for the first reading")
     }
 
-    private func header(_ title: String, icon: String, color: Color, @ViewBuilder _ value: () -> some View) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            RowIcon(name: icon, color: color).font(.system(size: 15, weight: .medium))
-            Text(title).fontWeight(.semibold).accessibilityAddTraits(.isHeader).padding(.leading, 3)
-            Spacer()
-            value()
+    var body: some View {
+        VStack(spacing: 0) {
+            PanelSection { cpu(reading(\.cpu)) }
+            Palette.line.frame(height: 1)
+            PanelSection { memory(reading(\.memory)) }
+            Palette.line.frame(height: 1)
+            PanelSection { system }
         }
     }
 
@@ -70,15 +123,10 @@ struct PanelView: View {
     // MARK: CPU
 
     @ViewBuilder private func cpu(_ cpu: Reading<CPUUsage>) -> some View {
-        header("CPU", icon: "cpu", color: Palette.cpu) { ReadingView(reading: cpu) { big(Format.percent($0.total)) } }
-        CPUGraph(history: store.history).padding(.top, 8)
-        HStack {
-            Text("1 min ago")
-            Spacer()
-            Text("now")
-        }
-        .font(.system(size: 11)).foregroundStyle(Palette.dim).padding(.top, 2)
-        .accessibilityHidden(true)
+        SectionHeader("CPU", icon: "cpu", color: Palette.cpu) { ReadingView(reading: cpu) { big(Format.percent($0.total)) } }
+        LastMinuteGraph(history: store.history, series: [.init(color: Palette.cpu, isFilled: true, value: \.cpu)], fullScale: 1,
+                        label: "CPU use, last minute", summary: cpuSummary)
+            .padding(.top, 8)
         cores(cpu).padding(.vertical, 12)
         Row("Load average", icon: "chart.line.uptrend.xyaxis") {
             ReadingView(reading: reading(\.load)) { load in
@@ -90,6 +138,12 @@ struct PanelView: View {
                 }
             }
         }
+    }
+
+    private var cpuSummary: String {
+        let totals = store.history.compactMap(\.cpu)
+        guard let low = totals.min(), let high = totals.max() else { return "No readings yet" }
+        return "Between \(Format.percent(low)) and \(Format.percent(high))"
     }
 
     private func cores(_ cpu: Reading<CPUUsage>) -> some View {
@@ -125,7 +179,7 @@ struct PanelView: View {
             ("App", \.app, Palette.app), ("Wired", \.wired, Palette.wired),
             ("Compressed", \.compressed, Palette.compressed), ("Cached", \.cached, Palette.cached),
         ]
-        header("Memory", icon: "memorychip", color: Palette.app) {
+        SectionHeader("Memory", icon: "memorychip", color: Palette.app) {
             ReadingView(reading: memory) { usage in
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     big(Format.decimal(Double(usage.used) / 1_073_741_824, places: 1))
@@ -179,7 +233,7 @@ struct PanelView: View {
 }
 
 /// Shows the value, or "—" with the reason when there is none.
-private struct ReadingView<Value: Sendable, Content: View>: View {
+struct ReadingView<Value: Sendable, Content: View>: View {
     let reading: Reading<Value>
     @ViewBuilder let content: (Value) -> Content
 
@@ -193,7 +247,7 @@ private struct ReadingView<Value: Sendable, Content: View>: View {
 }
 
 /// Decorative: the text beside it says the same, so VoiceOver skips it.
-private struct RowIcon: View {
+struct RowIcon: View {
     let name: String
     let color: Color
 
@@ -206,7 +260,7 @@ private struct RowIcon: View {
     }
 }
 
-private struct Row<Value: View>: View {
+struct Row<Value: View>: View {
     let title: String
     let icon: String
     let iconColor: Color
@@ -258,42 +312,95 @@ private struct CoreBar: View {
     }
 }
 
-private struct CPUGraph: View {
-    let history: [CPUPoint]
+struct LastMinuteGraph: View {
+    struct Series {
+        let color: Color
+        var isFilled = false
+        let value: (HistoryPoint) -> Double?
+    }
+
+    let history: [HistoryPoint]
+    let series: [Series]
+    let fullScale: Double
+    let label: String
+    let summary: String
 
     var body: some View {
-        Canvas { context, size in
-            let top: CGFloat = 2, bottom = size.height - 2
-            for y in [top, size.height / 2, bottom] {
-                context.fill(Path(CGRect(x: 0, y: y - 0.5, width: size.width, height: 1)), with: .color(Palette.line))
-            }
-            guard let now = history.last?.time else { return }
-            for segment in Store.segments(history) {
-                let points = segment.map { point in
-                    CGPoint(x: size.width * (1 - (now - point.time) / Store.historyLength),
-                            y: bottom - (bottom - top) * point.total)
+        VStack(spacing: 2) {
+            Canvas { context, size in
+                let top: CGFloat = 2, bottom = size.height - 2
+                for y in [top, size.height / 2, bottom] {
+                    context.fill(Path(CGRect(x: 0, y: y - 0.5, width: size.width, height: 1)), with: .color(Palette.line))
                 }
-                var line = Path()
-                line.addLines(points)
-                // A lone reading between two gaps still shows, as a dot.
-                if points.count == 1 { line.addLine(to: points[0]) }
-                var area = line
-                area.addLine(to: CGPoint(x: points[points.count - 1].x, y: bottom))
-                area.addLine(to: CGPoint(x: points[0].x, y: bottom))
-                area.closeSubpath()
-                context.fill(area, with: .color(Palette.cpu.opacity(0.14)))
-                context.stroke(line, with: .color(Palette.cpu), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                guard let now = history.last?.time else { return }
+                for item in series {
+                    for segment in Store.segments(history, item.value) {
+                        let points = segment.map { point in
+                            CGPoint(x: size.width * (1 - (now - point.time) / Store.historyLength),
+                                    y: bottom - (bottom - top) * point.value / fullScale)
+                        }
+                        draw(points, as: item, bottom: bottom, in: context)
+                    }
+                }
             }
+            .frame(height: 64)
+            HStack {
+                Text("1 min ago")
+                Spacer()
+                Text("now")
+            }
+            .font(.system(size: 11)).foregroundStyle(Palette.dim)
         }
-        .frame(height: 64)
         .accessibilityElement()
-        .accessibilityLabel("CPU use, last minute")
+        .accessibilityLabel(label)
         .accessibilityValue(summary)
     }
 
-    private var summary: String {
-        let totals = history.compactMap(\.total)
-        guard let low = totals.min(), let high = totals.max() else { return "No readings yet" }
-        return "Between \(Format.percent(low)) and \(Format.percent(high))"
+    private func draw(_ points: [CGPoint], as item: Series, bottom: CGFloat, in context: GraphicsContext) {
+        var line = Path()
+        line.addLines(points)
+        // A lone reading between two gaps still shows, as a dot.
+        if points.count == 1 { line.addLine(to: points[0]) }
+        if item.isFilled {
+            var area = line
+            area.addLine(to: CGPoint(x: points[points.count - 1].x, y: bottom))
+            area.addLine(to: CGPoint(x: points[0].x, y: bottom))
+            area.closeSubpath()
+            context.fill(area, with: .color(item.color.opacity(0.14)))
+        }
+        context.stroke(line, with: .color(item.color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+    }
+}
+
+struct PanelSection<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .frame(width: contentWidth)
+            .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+    }
+}
+
+struct SectionHeader<Value: View>: View {
+    let title: String
+    let icon: String
+    let color: Color
+    let value: Value
+
+    init(_ title: String, icon: String, color: Color, @ViewBuilder value: () -> Value) {
+        self.title = title
+        self.icon = icon
+        self.color = color
+        self.value = value()
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            RowIcon(name: icon, color: color).font(.system(size: 15, weight: .medium))
+            Text(title).fontWeight(.semibold).accessibilityAddTraits(.isHeader).padding(.leading, 3)
+            Spacer(minLength: 0)
+            value
+        }
     }
 }

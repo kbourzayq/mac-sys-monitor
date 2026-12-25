@@ -60,7 +60,7 @@ private struct FailingReader: SystemReading {
 
 @Suite struct SamplerTests {
     @Test func failedReadingsStayUnavailableWithTheirReason() async {
-        let snapshot = await Sampler(reader: FailingReader()).sample()
+        let snapshot = await Sampler(reader: FailingReader(), networkReader: OfflineReader()).sample()
         #expect(snapshot.cpu == .unavailable("cpu"))
         #expect(snapshot.load == .unavailable("load"))
         #expect(snapshot.memory == .unavailable("memory"))
@@ -68,6 +68,7 @@ private struct FailingReader: SystemReading {
         #expect(snapshot.pressure == .unavailable("pressure"))
         #expect(snapshot.thermal == .unavailable("thermal"))
         #expect(snapshot.uptime == .unavailable("uptime"))
+        #expect(snapshot.network == .unavailable("offline"))
     }
 
     @Test func missingSystemValueThrows() {
@@ -96,19 +97,19 @@ private struct FailingReader: SystemReading {
 
 @MainActor @Test func historyKeepsOneMinuteAndRecordsFailuresAsGaps() async {
     let store = Store()
-    let failed = await Sampler(reader: FailingReader()).sample()
+    let failed = await Sampler(reader: FailingReader(), networkReader: OfflineReader()).sample()
     let start = ContinuousClock.now
     for seconds in stride(from: 0, through: 80, by: 2) { store.record(failed, at: start + .seconds(seconds)) }
     #expect(store.history.count == 31)
     #expect(store.history.first?.time == start + .seconds(20))
-    #expect(store.history.allSatisfy { $0.total == nil })
+    #expect(store.history.allSatisfy { $0.cpu == nil && $0.network == nil })
 }
 
 @MainActor @Test func graphBreaksAtFailuresAndPauses() {
     let start = ContinuousClock.now
-    func point(_ seconds: Int, _ total: Double?) -> CPUPoint { CPUPoint(time: start + .seconds(seconds), total: total) }
-    let segments = Store.segments([point(0, 0.1), point(2, 0.2), point(4, nil), point(6, 0.3), point(30, 0.4), point(32, 0.5)])
-    #expect(segments.map { $0.map(\.total) } == [[0.1, 0.2], [0.3], [0.4, 0.5]])
+    func point(_ seconds: Int, _ cpu: Double?) -> HistoryPoint { HistoryPoint(time: start + .seconds(seconds), cpu: cpu, network: nil) }
+    let segments = Store.segments([point(0, 0.1), point(2, 0.2), point(4, nil), point(6, 0.3), point(30, 0.4), point(32, 0.5)], \.cpu)
+    #expect(segments.map { $0.map(\.value) } == [[0.1, 0.2], [0.3], [0.4, 0.5]])
 }
 
 @Test func formatsNumbers() {

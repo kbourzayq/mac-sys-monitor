@@ -18,7 +18,19 @@ The next section was checked on this Mac. In the later ones, some figures come f
 - The panel is an `NSPopover` with `animates = false`: clicks during the half-second closing animation were lost.
 - Set the popover's `contentSize` before showing it. Otherwise SwiftUI content opens at almost zero size and grows upwards off the screen: "shown" but invisible. Check the window's frame, not only `isVisible`.
 - Version 1 idle cost, Release, 2 s refresh, panel closed: 0.075 % of one core over 4 minutes and 0.06 % over 2 minutes, 30 MB footprint. The 10-minute run had the panel opened several times, and came to 0.39 % including that.
+- With Version 2 and the two-percentage menu bar: 0.22 % of one core over 2 min 10 s, 33 MB, panel closed. The earlier bars-and-speeds item took about 0.13 % over 7 minutes, so drawing icons and text probably costs more. A 10-minute run is still to do.
 - Not seen yet: swap in use, pressure above normal, thermal state above nominal.
+- All Version 2 sources work: interface counters pass 4 GB and aren't rounded, `nettop` takes 12 ms, Wi-Fi about 8 ms, `SCNetworkInterfaceCopyAll` 8 ms, both public IP sites answer.
+- Checked against a limited download: `curl` averaged 3.2 MB/s with Safari at 0.2; we showed 3.4 in total and 3.0 for `curl`'s app. The total includes packet headers, per-app traffic doesn't.
+- `nettop` cuts process names to 15 characters: take the full name from `proc_pidpath`.
+- The menu bar shows two percentages; a label appears only for a `SystemAlert`: thermal state serious or critical, memory pressure above normal, or CPU above 90 % for the whole last minute. Memory % alone never warns: a high value is often normal.
+- macOS moves a status item about 20 ms after its width changes, and an open popover stays behind. Set `positioningRect` again when the item's window reports `didMoveNotification`; the next run loop turn is too early.
+- Not seen yet for the alerts: a real one. They were checked with simulated readings.
+- Checked with a real VPN (Cloudflare WARP): one VPN row with the address macOS reports, idle system tunnels ignored, public address is the VPN's.
+- With that VPN on, the primary interface stays `en0`. Look up the public address again when any address, the router or the other connections change, not only the interface.
+- With that VPN on, macOS lists each DNS server twice, the second as `::ffff:` IPv6. Show it once.
+- In Top apps, traffic through a VPN counts for both the app and the VPN's own process, so the rows can add up to more than the total.
+- Not seen yet for the network: a second physical connection, being offline, 6 GHz Wi-Fi.
 
 ## Rules
 1. Never invent a reading. Missing data is `unavailable(reason)`, shown as "—" with the reason on hover. Never 0, never another sensor.

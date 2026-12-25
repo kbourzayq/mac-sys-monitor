@@ -3,19 +3,19 @@
 A Mac menu bar app that shows what your computer is doing. (Working name.)
 
 ## Version 1: The essentials
-- [x] Menu bar item with live CPU bars and a memory pie
+- [x] Menu bar item with CPU and memory percentages
+- [x] Warning in the menu bar and panel when the Mac is hot, low on memory or busy for a minute
 - [x] Click to open a panel; right-click for a small menu
 - [x] CPU: total use, each core, last-minute graph, load average
 - [x] Memory: used, app, wired, compressed, cached, swap, pressure
 - [x] Thermal state, chip name and uptime
 
 ## Version 2: Network
-- [ ] Upload and download speed in the menu bar, with a live graph
-- [ ] Network page in the panel, with a last-minute graph and peak speed
-- [ ] Wi-Fi details: signal, speed, channel, security
-- [ ] Local, router, DNS and public IP addresses, click to copy
-- [ ] Other active connections, including VPN
-- [ ] Top 5 apps using the network
+- [x] Network page in the panel, with a last-minute graph and peak speed
+- [x] Wi-Fi details: signal, speed, channel, security
+- [x] Local, router, DNS and public IP addresses, click to copy
+- [x] Other active connections, including VPN
+- [x] Top 5 apps using the network
 
 ## Version 3: Temperature, fans, power and apps
 - [ ] Chip and GPU temperature, with a list of all sensors
@@ -29,7 +29,7 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [ ] °C or °F, KB/s or Mbps
 - [ ] Light, dark or system appearance
 - [ ] Choose what the menu bar shows and in which style, with a live preview
-- [ ] Optional menu bar extras: temperature, fan speed, power
+- [ ] Optional menu bar extras: network speeds, core bars, temperature, fan speed, power
 
 ## Version 5: Dashboard
 - [ ] Window with charts for CPU, memory, power, temperature, network and fans
@@ -38,7 +38,7 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [ ] Gaps shown clearly, with the reason
 - [ ] Diagnostics table showing where every number comes from
 
-## Version 6: Alerts (off by default)
+## Version 6: Alerts as notifications (off by default)
 - [ ] High temperature
 - [ ] Mac is overheating (thermal state)
 - [ ] Memory pressure

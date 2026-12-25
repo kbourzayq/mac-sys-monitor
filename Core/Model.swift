@@ -12,6 +12,19 @@ public enum Reading<Value: Sendable>: Sendable {
     }
 }
 
+extension Reading {
+    init(_ read: () throws(ReadError) -> Value) {
+        do throws(ReadError) { self = .value(try read()) } catch { self = .unavailable(error.reason) }
+    }
+
+    func map<New: Sendable>(_ transform: (Value) -> New) -> Reading<New> {
+        switch self {
+        case .value(let value): .value(transform(value))
+        case .unavailable(let reason): .unavailable(reason)
+        }
+    }
+}
+
 extension Reading: Equatable where Value: Equatable {}
 
 public struct ReadError: Error {
@@ -95,4 +108,5 @@ public struct SystemSnapshot: Sendable {
     public let pressure: Reading<MemoryPressure>
     public let thermal: Reading<ThermalState>
     public let uptime: Reading<Double>
+    public let network: Reading<NetworkRate>
 }

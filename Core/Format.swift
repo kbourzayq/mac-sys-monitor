@@ -15,6 +15,22 @@ public enum Format {
         return "\(decimal(megabytes / 1024, places: 1)) GB"
     }
 
+    /// Decimal units, like network speeds elsewhere: 1 KB is 1,000 bytes.
+    public static func speed(_ bytesPerSecond: Double) -> (number: String, unit: String) {
+        switch bytesPerSecond {
+        case ...0: ("0", "KB/s")
+        case ..<1000: ("<1", "KB/s") // A trickle is not nothing.
+        case ..<999_500: ("\(Int((bytesPerSecond / 1000).rounded()))", "KB/s")
+        case ..<999_950_000: (decimal(bytesPerSecond / 1_000_000, places: 1), "MB/s")
+        default: (decimal(bytesPerSecond / 1_000_000_000, places: 1), "GB/s")
+        }
+    }
+
+    public static func speedText(_ bytesPerSecond: Double) -> String {
+        let speed = speed(bytesPerSecond)
+        return "\(speed.number) \(speed.unit)"
+    }
+
     public static func decimal(_ value: Double, places: Int) -> String {
         value.formatted(.number.precision(.fractionLength(places)))
     }

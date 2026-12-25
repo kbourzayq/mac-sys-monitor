@@ -4,6 +4,7 @@ import SwiftUI
 
 @MainActor
 final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+    private static let padding = 6.0
     private let store = Store()
     private let machine = Machine()
     private var item: NSStatusItem?
@@ -14,8 +15,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     private var appearanceObservation: NSKeyValueObservation?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let item = NSStatusBar.system.statusItem(
-            withLength: MenuBarGlyph.size(groups: machine.coreGroups).width + 12)
+        let item = NSStatusBar.system.statusItem(withLength: 100) // Set to fit with the first reading.
         self.item = item
         if let button = item.button {
             button.target = self
@@ -30,6 +30,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
                 MainActor.assumeIsolated { self?.redraw() }
             }
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(windowMoved), name: NSWindow.didMoveNotification, object: nil)
         store.onSample = { [weak self] _ in self?.redraw() }
         store.start()
     }
@@ -37,25 +38,25 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     private func redraw() {
         guard let button = item?.button, let snapshot = store.snapshot else { return }
         let scale = button.window?.backingScaleFactor ?? 2
+        let alerts = store.alerts
         let glyph = MenuBarGlyph(
-            snapshot: snapshot, groups: machine.coreGroups, scale: scale,
+            snapshot: snapshot, alerts: alerts, scale: scale,
             isDark: button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
-        guard glyph != drawn else { return }
+        guard glyph != drawn, let image = glyph.image() else { return }
         drawn = glyph
-        let size = MenuBarGlyph.size(groups: machine.coreGroups)
+        let size = CGSize(width: Double(image.width) / scale, height: Double(image.height) / scale)
+        if item?.length != size.width + Self.padding * 2 { item?.length = size.width + Self.padding * 2 }
         layer.contentsScale = scale
-        layer.frame = CGRect(x: ((button.bounds.width - size.width) / 2 * scale).rounded() / scale,
-                             y: ((button.bounds.height - size.height) / 2 * scale).rounded() / scale,
+        layer.frame = CGRect(x: Self.padding, y: ((button.bounds.height - size.height) / 2 * scale).rounded() / scale,
                              width: size.width, height: size.height)
-        layer.contents = glyph.image()
-        button.setAccessibilityValue(Self.spokenSummary(snapshot))
+        layer.contents = image
+        button.setAccessibilityValue((alerts.map(\.title) + ["CPU \(glyph.cpu)", "memory \(glyph.memory)"]).joined(separator: ", "))
     }
 
-    private static func spokenSummary(_ snapshot: SystemSnapshot) -> String {
-        let cpu = snapshot.cpu.value.map { Format.percent($0.total) } ?? "unavailable"
-        let memory = snapshot.memory.value.map { Format.percent($0.usedFraction) } ?? "unavailable"
-        let pressure = snapshot.pressure.value.map { $0 == .normal ? "" : ", memory pressure \($0.label)" } ?? ""
-        return "CPU \(cpu), memory \(memory)\(pressure)"
+    /// macOS moves the item a moment after its width changes, and an open panel doesn't follow by itself.
+    @objc private func windowMoved(_ notification: Notification) {
+        guard let button = item?.button, notification.object as? NSWindow === button.window else { return }
+        popover?.positioningRect = button.bounds
     }
 
     @objc private func clicked() {
@@ -108,5 +109,6 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     func popoverDidClose(_ notification: Notification) {
         popoverClosedAt = ProcessInfo.processInfo.systemUptime
         popover = nil // Drops the views, so a closed panel costs nothing.
+        store.closeNetworkPage() // The views don't always get to say they disappeared.
     }
 }
