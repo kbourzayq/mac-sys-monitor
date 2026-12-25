@@ -21,7 +21,8 @@ public struct SensorReadings: Sendable {
     public let gpuPower: Reading<Double>
 
     // shortcut: some older chips report fast cores only while busy, so "chip" may jump there; revisit when tested on one.
-    public var chip: Reading<Double> { average(["Tp", "Te"], of: "the chip") }
+    static let chipPrefixes = ["Tp", "Te"]
+    public var chip: Reading<Double> { average(Self.chipPrefixes, of: "the chip") }
     public var gpu: Reading<Double> { average(["Tg"], of: "the GPU") }
 
     private func average(_ prefixes: [String], of what: String) -> Reading<Double> {

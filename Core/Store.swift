@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 
 public struct HistoryPoint: Sendable, Equatable {
@@ -28,9 +29,19 @@ public final class Store {
     public private(set) var sensors: SensorReadings?
     /// Only since the Sensors page was opened, up to a minute.
     public private(set) var sensorHistory: [HistoryPoint] = []
-    /// Called after every sample. The menu bar item is drawn by hand, so it can't observe the store.
+    /// Only what the menu bar shows. Nil while it shows no sensor.
+    public private(set) var menuBarSensors: SensorReadings?
+    public var preferences: Preferences {
+        didSet {
+            guard preferences != oldValue else { return }
+            preferences.save(to: defaults)
+            if let snapshot { onSample?(snapshot) }
+        }
+    }
+    /// Called after every sample or changed setting. The menu bar item is drawn by hand, so it can't observe the store.
     @ObservationIgnored public var onSample: ((SystemSnapshot) -> Void)?
     @ObservationIgnored private let sampler: Sampler
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let traffic = AppTrafficReader()
     @ObservationIgnored private let publicIPReader = PublicIPReader()
     @ObservationIgnored private let usage = AppUsageReader()
@@ -38,11 +49,13 @@ public final class Store {
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var pageTasks: [Task<Void, Never>] = []
 
-    public nonisolated static let interval: Duration = .seconds(2)
+    private var interval: Duration { .seconds(preferences.refresh) }
     public nonisolated static let historyLength: Duration = .seconds(60)
 
-    public init(sampler: Sampler = Sampler()) {
+    public init(sampler: Sampler = Sampler(), defaults: UserDefaults = .standard) {
         self.sampler = sampler
+        self.defaults = defaults
+        preferences = .load(from: defaults)
     }
 
     public func start() {
@@ -53,10 +66,18 @@ public final class Store {
             while !Task.isCancelled {
                 let snapshot = await sampler.sample()
                 guard let self else { return }
+                self.menuBarSensors = await self.readMenuBarSensors()
                 self.record(snapshot, at: .now)
-                try? await Task.sleep(for: Self.interval, tolerance: .milliseconds(200))
+                try? await Task.sleep(for: self.interval, tolerance: .milliseconds(200))
             }
         }
+    }
+
+    private func readMenuBarSensors() async -> SensorReadings? {
+        let items = preferences.menuBar
+        guard !items.isDisjoint(with: [.temperature, .fan, .power]) else { return nil }
+        return await sensorReader.read(temperatures: items.contains(.temperature) ? .chip : .none,
+                                       fans: items.contains(.fan), power: items.contains(.power))
     }
 
     /// These readings cost more, and one asks a website, so only the page on screen gets them. Nil closes the panel.
@@ -104,18 +125,19 @@ public final class Store {
         Task { [weak self] in
             while !Task.isCancelled, let self {
                 await body(self)
-                try? await Task.sleep(for: Self.interval)
+                try? await Task.sleep(for: self.interval)
             }
         }
     }
 
     /// The graph's lines: a failed reading or a long pause (such as sleep) starts a new one.
+    /// The pause is longer than two of the slowest refreshes.
     public nonisolated static func segments(_ history: [HistoryPoint], _ value: (HistoryPoint) -> Double?) -> [[(time: ContinuousClock.Instant, value: Double)]] {
         var segments: [[(time: ContinuousClock.Instant, value: Double)]] = []
         var open = false
         for point in history {
             guard let value = value(point) else { open = false; continue }
-            if open, let last = segments.last?.last, point.time - last.time <= interval * 2.5 {
+            if open, let last = segments.last?.last, point.time - last.time <= .milliseconds(12_500) {
                 segments[segments.count - 1].append((point.time, value))
             } else {
                 segments.append([(point.time, value)])

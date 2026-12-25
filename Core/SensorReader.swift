@@ -8,19 +8,28 @@ public actor SensorReader {
     private var energy: EnergyCounter?
     private var meter = PowerMeter()
 
+    public enum Temperatures: Sendable { case all, chip, none }
+
     public init() {}
 
-    public func read() -> SensorReadings {
+    /// Skips what isn't asked for: reading every sensor costs about ten times as much as the chip's.
+    public func read(temperatures: Temperatures = .all, fans wantsFans: Bool = true, power wantsPower: Bool = true) -> SensorReadings {
+        let skipped = "Not measured"
         let opened = Reading { () throws(ReadError) in try open() }
-        let power = gpuPower()
+        let power = wantsPower ? gpuPower() : .unavailable(skipped)
         if let reason = opened.reason {
             return SensorReadings(temperatures: .unavailable(reason), fans: .unavailable(reason), gpuPower: power)
         }
-        let sensors = temperatureKeys.compactMap { key in
+        let keys: [UInt32] = switch temperatures {
+        case .all: temperatureKeys
+        case .chip: temperatureKeys.filter { SensorReadings.chipPrefixes.contains(String(Self.name($0).prefix(2))) }
+        case .none: []
+        }
+        let sensors = keys.compactMap { key in
             float(key).flatMap { Calculator.isPlausible(celsius: $0) ? TemperatureSensor(code: Self.name(key), celsius: $0) : nil }
         }
         return SensorReadings(temperatures: sensors.isEmpty ? .unavailable("The temperature sensors did not answer") : .value(sensors),
-                              fans: fans(), gpuPower: power)
+                              fans: wantsFans ? fans() : .unavailable(skipped), gpuPower: power)
     }
 
     private func fans() -> Reading<[Fan]> {

@@ -36,6 +36,12 @@ The next section was checked on this Mac. In the later ones, some figures come f
 - Apps: one busy process read as 100 % and was credited to the app that started it; `top` said 94 % over a slightly different window. macOS let us read 816 of 1,164 processes; `WindowServer` and `kernel_task` are among the hidden ones.
 - Cost with the page open: Apps 1.7 % of one core, Sensors 0.9 %. Nothing of either runs while the panel is closed. Idle with Version 3: 0.22 % and 34 MB over one minute, unchanged; about 48 MB for a short while after closing the panel.
 - Not seen yet for sensors: a spinning fan, a Mac with two fans or none, other chips.
+- Settings are one JSON value in `UserDefaults`. Each field falls back on its own, so a new or damaged one doesn't reset the others.
+- The menu bar item keeps its own appearance when `NSApp.appearance` is forced to light or dark, so its text stays readable.
+- Cost, Release, panel closed: default at 2 s 0.20 % of one core, default at 1 s 0.30 %, everything in the menu bar at 2 s 0.63 % (20 s each, so rough). Settings open and untouched: about 0.5 %, up to 8 % while clicking around in it.
+- Reading all 176 sensors takes 5.6 ms of CPU, so the menu bar reads only the chip's.
+- Keep the live preview in a view of its own: inside the form it redrew the whole window on every reading (0.87 % against 0.49 %, side by side).
+- Launch at login is offered only when the app is in an Applications folder. Not tried yet: turning it on.
 
 ## Rules
 1. Never invent a reading. Missing data is `unavailable(reason)`, shown as "—" with the reason on hover. Never 0, never another sensor.

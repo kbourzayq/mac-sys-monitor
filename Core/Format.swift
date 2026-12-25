@@ -16,8 +16,18 @@ public enum Format {
     }
 
     /// Decimal units, like network speeds elsewhere: 1 KB is 1,000 bytes.
-    public static func speed(_ bytesPerSecond: Double) -> (number: String, unit: String) {
-        switch bytesPerSecond {
+    public static func speed(_ bytesPerSecond: Double, inBits: Bool = false) -> (number: String, unit: String) {
+        if inBits {
+            let megabits = bytesPerSecond * 8 / 1_000_000
+            return switch megabits {
+            case ...0: ("0", "Mbps")
+            case ..<0.1: ("<\(decimal(0.1, places: 1))", "Mbps")
+            case ..<99.95: (decimal(megabits, places: 1), "Mbps")
+            case ..<999.5: (decimal(megabits, places: 0), "Mbps")
+            default: (decimal(megabits / 1000, places: 1), "Gbps")
+            }
+        }
+        return switch bytesPerSecond {
         case ...0: ("0", "KB/s")
         case ..<1000: ("<1", "KB/s") // A trickle is not nothing.
         case ..<999_500: ("\(Int((bytesPerSecond / 1000).rounded()))", "KB/s")
@@ -26,9 +36,13 @@ public enum Format {
         }
     }
 
-    public static func speedText(_ bytesPerSecond: Double) -> String {
-        let speed = speed(bytesPerSecond)
+    public static func speedText(_ bytesPerSecond: Double, inBits: Bool = false) -> String {
+        let speed = speed(bytesPerSecond, inBits: inBits)
         return "\(speed.number) \(speed.unit)"
+    }
+
+    public static func degrees(_ celsius: Double, inFahrenheit: Bool, places: Int = 0) -> String {
+        "\(decimal(inFahrenheit ? celsius * 9 / 5 + 32 : celsius, places: places))°"
     }
 
     /// Per app, where 100% is one core and a little is not nothing.

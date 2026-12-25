@@ -3,12 +3,13 @@ import MonitorCore
 import SwiftUI
 
 @MainActor
-final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
     private static let padding = 6.0
     private let store = Store()
     private let machine = Machine()
     private var item: NSStatusItem?
     private var popover: NSPopover?
+    private var settings: NSWindow?
     private var popoverClosedAt = 0.0
     private let layer = CALayer()
     private var drawn: MenuBarGlyph?
@@ -31,8 +32,23 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
             }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(windowMoved), name: NSWindow.didMoveNotification, object: nil)
-        store.onSample = { [weak self] _ in self?.redraw() }
+        store.onSample = { [weak self] _ in
+            self?.applyAppearance()
+            self?.redraw()
+        }
+        applyAppearance()
         store.start()
+    }
+
+    /// For the panel and Settings. The menu bar keeps following macOS, or its text could become unreadable.
+    private func applyAppearance() {
+        let name: NSAppearance.Name? = switch store.preferences.appearance {
+        case .system: nil
+        case .light: .aqua
+        case .dark: .darkAqua
+        }
+        guard NSApp.appearance?.name != name else { return }
+        NSApp.appearance = name.flatMap(NSAppearance.init(named:))
     }
 
     private func redraw() {
@@ -40,7 +56,8 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         let scale = button.window?.backingScaleFactor ?? 2
         let alerts = store.alerts
         let glyph = MenuBarGlyph(
-            snapshot: snapshot, alerts: alerts, scale: scale,
+            snapshot: snapshot, sensors: store.menuBarSensors, alerts: alerts, preferences: store.preferences,
+            coreGroups: machine.coreGroups, scale: scale,
             isDark: button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
         guard glyph != drawn, let image = glyph.image() else { return }
         drawn = glyph
@@ -50,7 +67,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         layer.frame = CGRect(x: Self.padding, y: ((button.bounds.height - size.height) / 2 * scale).rounded() / scale,
                              width: size.width, height: size.height)
         layer.contents = image
-        button.setAccessibilityValue((alerts.map(\.title) + ["CPU \(glyph.cpu)", "memory \(glyph.memory)"]).joined(separator: ", "))
+        button.setAccessibilityValue((alerts.map(\.title) + glyph.spoken).joined(separator: ", "))
     }
 
     /// macOS moves the item a moment after its width changes, and an open panel doesn't follow by itself.
@@ -70,6 +87,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
 
     private func showMenu() {
         let menu = NSMenu()
+        menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Open Activity Monitor", action: #selector(openActivityMonitor), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Mac Sys Monitor", action: #selector(NSApplication.terminate), keyEquivalent: "q")
@@ -77,6 +95,25 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         item?.menu = menu
         item?.button?.performClick(nil)
         item?.menu = nil
+    }
+
+    @objc private func showSettings() {
+        popover?.performClose(nil)
+        if settings == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store, machine: machine)))
+            window.title = "Mac Sys Monitor Settings"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            settings = window
+        }
+        NSApp.activate()
+        settings?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        settings = nil // Drops the views, like the panel's.
     }
 
     @objc private func openActivityMonitor() {
@@ -95,7 +132,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         // Follow the system theme, not the menu bar's wallpaper tint.
         popover.appearance = NSApp.effectiveAppearance
         popover.delegate = self
-        let panel = NSHostingController(rootView: PanelView(store: store, machine: machine))
+        let panel = NSHostingController(rootView: PanelView(store: store, machine: machine) { [weak self] in self?.showSettings() })
         panel.sizingOptions = .preferredContentSize
         popover.contentViewController = panel
         // Without a size up front the panel opens empty, then grows upwards off the screen.

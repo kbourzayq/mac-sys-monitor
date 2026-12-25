@@ -15,8 +15,9 @@ public enum SystemAlert: CaseIterable, Sendable {
 
     /// Above 90 % for the whole last minute. A missing reading or a pause starts the minute again.
     private static func isBusy(_ history: [HistoryPoint]) -> Bool {
-        guard let first = history.first, let last = history.last,
-              last.time - first.time >= Store.historyLength - Store.interval * 1.5,
+        guard history.count > 2, let first = history.first, let last = history.last,
+              // Allows for one refresh and a half, since a reading rarely lands exactly a minute ago.
+              last.time - first.time >= Store.historyLength - (last.time - history[history.count - 2].time) * 1.5,
               history.allSatisfy({ ($0.cpu ?? 0) > 0.9 }) else { return false }
         return Store.segments(history, \.cpu).count == 1
     }

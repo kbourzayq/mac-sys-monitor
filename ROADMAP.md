@@ -24,12 +24,13 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Top 5 apps by CPU, memory or power
 
 ## Version 4: Settings
-- [ ] Launch at login
-- [ ] Refresh every 1, 2 or 5 seconds
-- [ ] °C or °F, KB/s or Mbps
-- [ ] Light, dark or system appearance
-- [ ] Choose what the menu bar shows and in which style, with a live preview
-- [ ] Optional menu bar extras: network speeds, core bars, temperature, fan speed, power
+- [x] Launch at login
+- [x] Refresh every 1, 2 or 5 seconds
+- [x] °C or °F, KB/s or Mbps
+- [x] Light, dark or system appearance
+- [x] Choose what the menu bar shows and in which style, with a live preview
+- [x] Optional menu bar extras: network speeds, core bars, temperature, fan speed, power
+- [x] Colourful icons, with a switch for the menu bar
 
 ## Version 5: Dashboard
 - [ ] Window with charts for CPU, memory, power, temperature, network and fans

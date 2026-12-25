@@ -13,6 +13,8 @@ struct NetworkPage: View {
         store.networkDetails?[keyPath: path] ?? .unavailable(Self.waiting)
     }
 
+    private func speedText(_ bytesPerSecond: Double) -> String { Format.speedText(bytesPerSecond, inBits: store.preferences.usesBits) }
+
     var body: some View {
         VStack(spacing: 0) {
             PanelSection { speeds }
@@ -41,7 +43,7 @@ struct NetworkPage: View {
             // A floor keeps background chatter from filling the graph.
             fullScale: max(16_000, peakDown ?? 0, peakUp ?? 0),
             label: "Network speed, last minute",
-            summary: peakDown.map { "Download peak \(Format.speedText($0)), upload peak \(Format.speedText(peakUp ?? 0))" } ?? "No readings yet"
+            summary: peakDown.map { "Download peak \(speedText($0)), upload peak \(speedText(peakUp ?? 0))" } ?? "No readings yet"
         )
         .padding(.top, 10)
     }
@@ -52,13 +54,13 @@ struct NetworkPage: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Image(systemName: icon).font(.system(size: 14, weight: .bold)).foregroundStyle(color).accessibilityLabel(title)
                 ReadingView(reading: rate) { rate in
-                    let text = Format.speed(rate[keyPath: value])
+                    let text = Format.speed(rate[keyPath: value], inBits: store.preferences.usesBits)
                     Text(text.number).font(.system(size: 26, weight: .semibold))
                     Text(text.unit).foregroundStyle(Palette.dim)
                 }
             }
             .frame(height: 31)
-            Text("Peak \(peak.map(Format.speedText) ?? "—")").font(.system(size: 11)).foregroundStyle(Palette.dim)
+            Text("Peak \(peak.map(speedText) ?? "—")").font(.system(size: 11)).foregroundStyle(Palette.dim)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -74,42 +76,42 @@ struct NetworkPage: View {
             }
         }
         .padding(.bottom, 6)
-        Row("Link speed", icon: "speedometer") { ReadingView(reading: wifi) { Text("\(Int($0.linkSpeed.rounded())) Mbit/s") } }
-        Row("Channel", icon: "antenna.radiowaves.left.and.right") {
+        Row("Link speed", icon: "speedometer", iconColor: Palette.cpu) { ReadingView(reading: wifi) { Text("\(Int($0.linkSpeed.rounded())) Mbit/s") } }
+        Row("Channel", icon: "antenna.radiowaves.left.and.right", iconColor: Palette.color(Palette.indigo)) {
             ReadingView(reading: wifi) { ReadingView(reading: $0.channel) { Text($0) } }
         }
-        Row("Security", icon: "lock") { ReadingView(reading: wifi) { ReadingView(reading: $0.security) { Text($0) } } }
+        Row("Security", icon: "lock", iconColor: Palette.color(Palette.green)) { ReadingView(reading: wifi) { ReadingView(reading: $0.security) { Text($0) } } }
     }
 
     // MARK: Addresses
 
     @ViewBuilder private var addresses: some View {
         SectionHeader("Addresses", icon: "number", color: Palette.compressed) {}.padding(.bottom, 6)
-        address("Local", detail(\.local), icon: "laptopcomputer")
-        address("Router", detail(\.router), icon: "wifi.router")
+        address("Local", detail(\.local), icon: "laptopcomputer", color: Palette.blue)
+        address("Router", detail(\.router), icon: "wifi.router", color: Palette.cyan)
         switch detail(\.dns) {
         case .value(let servers):
             ForEach(Array(servers.enumerated()), id: \.offset) { index, server in
-                address(index == 0 ? "DNS" : "DNS \(index + 1)", .value(server), icon: "text.magnifyingglass")
+                address(index == 0 ? "DNS" : "DNS \(index + 1)", .value(server), icon: "text.magnifyingglass", color: Palette.yellow)
             }
-        case .unavailable(let reason): address("DNS", .unavailable(reason), icon: "text.magnifyingglass")
+        case .unavailable(let reason): address("DNS", .unavailable(reason), icon: "text.magnifyingglass", color: Palette.yellow)
         }
-        address("Public", store.publicIP ?? .unavailable(Self.waiting), icon: "globe")
+        address("Public", store.publicIP ?? .unavailable(Self.waiting), icon: "globe", color: Palette.indigo)
         ForEach(detail(\.others).value ?? [], id: \.name) { other in
-            address(other.name, .value(other.address), icon: other.isVPN ? "lock.shield" : "cable.connector")
+            address(other.name, .value(other.address), icon: other.isVPN ? "lock.shield" : "cable.connector", color: Palette.green)
         }
     }
 
-    @ViewBuilder private func address(_ title: String, _ reading: Reading<String>, icon: String) -> some View {
+    @ViewBuilder private func address(_ title: String, _ reading: Reading<String>, icon: String, color: Palette.Hue) -> some View {
         switch reading {
-        case .unavailable: Row(title, icon: icon) { ReadingView(reading: reading) { Text($0) } }
+        case .unavailable: Row(title, icon: icon, iconColor: Palette.color(color)) { ReadingView(reading: reading) { Text($0) } }
         case .value(let text):
             Button {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
                 copied = title
             } label: {
-                Row(title, icon: icon) {
+                Row(title, icon: icon, iconColor: Palette.color(color)) {
                     HStack(spacing: 6) {
                         Text(text).lineLimit(1).truncationMode(.middle)
                         Image(systemName: copied == title ? "checkmark" : "doc.on.doc")
@@ -136,7 +138,7 @@ struct NetworkPage: View {
         SectionHeader("Top apps", icon: "square.stack.3d.up", color: Self.download) {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.down").foregroundStyle(Self.download)
-                Image(systemName: "arrow.up").foregroundStyle(Self.upload).frame(width: 65, alignment: .trailing)
+                Image(systemName: "arrow.up").foregroundStyle(Self.upload).frame(width: 72, alignment: .trailing)
             }
             .accessibilityHidden(true)
         }
@@ -162,11 +164,11 @@ struct NetworkPage: View {
         HStack(spacing: 8) {
             AppLabel(pid: traffic.pid, name: traffic.name)
             Spacer(minLength: 0)
-            Text(Format.speedText(traffic.rate.down))
-            Text(Format.speedText(traffic.rate.up)).foregroundStyle(Palette.dim).frame(width: 65, alignment: .trailing)
+            Text(speedText(traffic.rate.down))
+            Text(speedText(traffic.rate.up)).foregroundStyle(Palette.dim).frame(width: 72, alignment: .trailing)
         }
         .accessibilityElement()
         .accessibilityLabel(AppLabel.name(traffic.pid, traffic.name))
-        .accessibilityValue("Download \(Format.speedText(traffic.rate.down)), upload \(Format.speedText(traffic.rate.up))")
+        .accessibilityValue("Download \(speedText(traffic.rate.down)), upload \(speedText(traffic.rate.up))")
     }
 }

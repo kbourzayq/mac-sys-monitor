@@ -2,18 +2,25 @@ import MonitorCore
 import SwiftUI
 
 enum Palette {
+    typealias Hue = (light: Int, dark: Int)
+    static let blue: Hue = (0x2563D9, 0x5B93F5), teal: Hue = (0x008A7C, 0x12A594), indigo: Hue = (0x5B4BD6, 0x8E83FF)
+    static let red: Hue = (0xC93A3A, 0xFF6B62), cyan: Hue = (0x0A7FA3, 0x3CC4E8), yellow: Hue = (0x9A6A00, 0xF2C230)
+    static let green: Hue = (0x2E8B45, 0x55C870)
+
     static let background = color(0xFFFFFF, 0x1E1F22)
     static let ink = color(0x1B1D1C, 0xECEEED)
     // Shades of the text colour, because the panel is translucent and its backdrop varies.
     static let dim = ink.opacity(0.72)
     static let line = ink.opacity(0.14)
     static let track = ink.opacity(0.1)
-    static let cpu = color(0x2563D9, 0x5B93F5)
-    static let app = color(0x008A7C, 0x12A594)
+    static let cpu = color(blue)
+    static let app = color(teal)
     static let wired = color(0xC2570C, 0xD9622B)
     static let compressed = color(0x7A4FD0, 0x8B6CF0)
     static let cached = ink.opacity(0.4)
     static let warning = color(0x8F4700, 0xFFB35C)
+
+    static func color(_ hue: Hue) -> Color { color(hue.light, hue.dark) }
 
     private static func color(_ light: Int, _ dark: Int) -> Color {
         Color(nsColor: NSColor(name: nil) {
@@ -27,12 +34,23 @@ let contentWidth: CGFloat = 280
 struct PanelView: View {
     let store: Store
     let machine: Machine
+    let openSettings: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var page = PanelPage.system
 
     var body: some View {
         VStack(spacing: 0) {
-            PageSwitch(page: $page)
+            HStack(spacing: 4) {
+                PageSwitch(page: $page)
+                Button(action: openSettings) {
+                    Image(systemName: "gearshape").foregroundStyle(Palette.dim).frame(width: 24, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Settings")
+                .accessibilityLabel("Settings")
+            }
+            .frame(width: contentWidth)
+            .padding(.top, 12)
             ForEach(store.alerts, id: \.self) { AlertMessage(alert: $0) }
             switch page {
             case .system: SystemPage(store: store, machine: machine)
@@ -70,8 +88,6 @@ private struct PageSwitch: View {
         }
         .padding(2)
         .background(Palette.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-        .frame(width: contentWidth)
-        .padding(.top, 12)
     }
 }
 
@@ -125,7 +141,7 @@ private struct SystemPage: View {
                         label: "CPU use, last minute", summary: cpuSummary)
             .padding(.top, 8)
         cores(cpu).padding(.vertical, 12)
-        Row("Load average", icon: "chart.line.uptrend.xyaxis") {
+        Row("Load average", icon: "chart.line.uptrend.xyaxis", iconColor: Palette.cpu) {
             ReadingView(reading: reading(\.load)) { load in
                 HStack(spacing: 10) {
                     ForEach([(1, load.one), (5, load.five), (15, load.fifteen)], id: \.0) { minutes, value in
@@ -203,8 +219,8 @@ private struct SystemPage: View {
                 ReadingView(reading: memory) { Text(Format.gigabytes($0[keyPath: part.bytes])) }
             }
         }
-        Row("Swap", icon: "arrow.left.arrow.right") { ReadingView(reading: reading(\.swapUsed)) { Text(Format.gigabytes($0)) } }
-        Row("Pressure", icon: "gauge.with.dots.needle.50percent") {
+        Row("Swap", icon: "arrow.left.arrow.right", iconColor: Palette.color(Palette.indigo)) { ReadingView(reading: reading(\.swapUsed)) { Text(Format.gigabytes($0)) } }
+        Row("Pressure", icon: "gauge.with.dots.needle.50percent", iconColor: Palette.color(Palette.cyan)) {
             ReadingView(reading: reading(\.pressure)) { StateText(text: $0.label, isWarning: $0 != .normal) }
         }
     }
@@ -214,13 +230,13 @@ private struct SystemPage: View {
     @ViewBuilder private var system: some View {
         let thermal = reading(\.thermal)
         let isHot = thermal.value == .serious || thermal.value == .critical
-        Row("Thermal state", icon: "thermometer.medium", iconColor: isHot ? Palette.warning : Palette.dim) {
+        Row("Thermal state", icon: "thermometer.medium", iconColor: isHot ? Palette.warning : Palette.color(Palette.red)) {
             ReadingView(reading: thermal) {
                 StateText(text: $0.label, isWarning: isHot)
             }
         }
         HStack(spacing: 8) {
-            RowIcon(name: "laptopcomputer", color: Palette.dim)
+            RowIcon(name: "laptopcomputer", color: Palette.cpu)
             ReadingView(reading: machine.chip) { Text($0) }
             Spacer()
             ReadingView(reading: reading(\.uptime)) { Text("Up \(Format.uptime($0))").foregroundStyle(Palette.dim) }

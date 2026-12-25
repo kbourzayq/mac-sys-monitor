@@ -18,7 +18,7 @@ struct SensorsPage: View {
             Palette.line.frame(height: 1)
             PanelSection {
                 fans
-                Row("GPU power", icon: "bolt") { ReadingView(reading: reading(\.gpuPower)) { Text(Format.watts($0)) } }
+                Row("GPU power", icon: "bolt", iconColor: Palette.color(Palette.yellow)) { ReadingView(reading: reading(\.gpuPower)) { Text(Format.watts($0)) } }
             }
             Palette.line.frame(height: 1)
             PanelSection { all(reading(\.temperatures)) }
@@ -39,22 +39,22 @@ struct SensorsPage: View {
             series: [.init(color: Self.chip) { $0.temperatures?.chip }, .init(color: Self.gpu) { $0.temperatures?.gpu }],
             fullScale: 110, // The highest reading we accept.
             label: "Temperature, last minute",
-            summary: chipPeak.map { "Chip peak \(Self.degrees($0)), GPU peak \(gpuPeak.map(Self.degrees) ?? "unavailable")" } ?? "No readings yet"
+            summary: chipPeak.map { "Chip peak \(degrees($0)), GPU peak \(gpuPeak.map(degrees) ?? "unavailable")" } ?? "No readings yet"
         )
         .padding(.top, 10)
     }
 
-    private static func degrees(_ celsius: Double) -> String { "\(Int(celsius.rounded()))°" }
+    private func degrees(_ celsius: Double) -> String { Format.degrees(celsius, inFahrenheit: store.preferences.usesFahrenheit) }
 
     private func temperature(_ title: String, icon: String, color: Color, _ reading: Reading<Double>, peak: Double?) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: icon).font(.system(size: 14, weight: .medium)).foregroundStyle(color).accessibilityHidden(true)
-                ReadingView(reading: reading) { Text(Self.degrees($0)).font(.system(size: 26, weight: .semibold)) }
+                ReadingView(reading: reading) { Text(degrees($0)).font(.system(size: 26, weight: .semibold)) }
                 Text(title).foregroundStyle(Palette.dim)
             }
             .frame(height: 31)
-            Text("Peak \(peak.map(Self.degrees) ?? "—")").font(.system(size: 11)).foregroundStyle(Palette.dim)
+            Text("Peak \(peak.map(degrees) ?? "—")").font(.system(size: 11)).foregroundStyle(Palette.dim)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -64,11 +64,11 @@ struct SensorsPage: View {
 
     @ViewBuilder private var fans: some View {
         switch reading(\.fans) {
-        case .unavailable(let reason): Row("Fan", icon: "fan") { ReadingView(reading: Reading<String>.unavailable(reason)) { Text($0) } }
-        case .value(let fans) where fans.isEmpty: Row("Fan", icon: "fan") { Text("None in this Mac").foregroundStyle(Palette.dim) }
+        case .unavailable(let reason): Row("Fan", icon: "fan", iconColor: Palette.color(Palette.cyan)) { ReadingView(reading: Reading<String>.unavailable(reason)) { Text($0) } }
+        case .value(let fans) where fans.isEmpty: Row("Fan", icon: "fan", iconColor: Palette.color(Palette.cyan)) { Text("None in this Mac").foregroundStyle(Palette.dim) }
         case .value(let fans):
             ForEach(Array(fans.enumerated()), id: \.offset) { index, fan in
-                Row(fans.count == 1 ? "Fan" : "Fan \(index + 1)", icon: "fan") {
+                Row(fans.count == 1 ? "Fan" : "Fan \(index + 1)", icon: "fan", iconColor: Palette.color(Palette.cyan)) {
                     Text(fan.rpm < 1 ? "Off" : "\(Format.decimal(fan.rpm, places: 0)) rpm")
                     Text("max \(Format.decimal(fan.maximum, places: 0))\(fan.rpm < 1 ? " rpm" : "")").foregroundStyle(Palette.dim)
                 }
@@ -80,7 +80,7 @@ struct SensorsPage: View {
 
     @ViewBuilder private func all(_ reading: Reading<[TemperatureSensor]>) -> some View {
         Button { showsAll.toggle() } label: {
-            Row("All sensors", icon: "list.bullet") {
+            Row("All sensors", icon: "list.bullet", iconColor: Palette.color(Palette.indigo)) {
                 ReadingView(reading: reading) { Text("\($0.count)").foregroundStyle(Palette.dim) }
                 Image(systemName: showsAll ? "chevron.up" : "chevron.down")
                     .font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.dim).accessibilityHidden(true)
@@ -98,7 +98,7 @@ struct SensorsPage: View {
                             HStack {
                                 Text(sensor.code).font(.system(size: 12)).foregroundStyle(Palette.dim)
                                 Spacer()
-                                Text("\(Format.decimal(sensor.celsius, places: 1))°")
+                                Text(Format.degrees(sensor.celsius, inFahrenheit: store.preferences.usesFahrenheit, places: 1))
                             }
                             .frame(height: 20)
                             .accessibilityElement(children: .combine)

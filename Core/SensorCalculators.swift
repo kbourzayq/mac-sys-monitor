@@ -47,7 +47,8 @@ struct PowerMeter {
             if seconds > 10 { return .unavailable("macOS stopped updating the GPU energy counter") }
             return watts.map { .value($0) } ?? measuring
         }
-        guard seconds >= 0.9 else { return watts.map { .value($0) } ?? measuring }
+        // The counter steps about once a second, so a shorter window would catch one step or two by chance.
+        guard seconds >= 1.5 else { return watts.map { .value($0) } ?? measuring }
         self.last = (joules, now)
         // The first change can include energy from long before.
         guard isSettled, seconds <= 15 else {
