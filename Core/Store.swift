@@ -45,6 +45,10 @@ public final class Store {
     }
     /// Called after every sample or changed setting. The menu bar item is drawn by hand, so it can't observe the store.
     @ObservationIgnored public var onSample: ((SystemSnapshot) -> Void)?
+    /// Called when an alert that is turned on should be sent.
+    @ObservationIgnored public var onNotice: ((DueNotice) -> Void)?
+    @ObservationIgnored private var noticeTimers: [Notice: NoticeTimer] = [:]
+    @ObservationIgnored private var lastChipCheck: ContinuousClock.Instant?
     @ObservationIgnored private let sampler: Sampler
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let traffic = AppTrafficReader()
@@ -76,6 +80,7 @@ public final class Store {
                 self.menuBarSensors = await self.readMenuBarSensors()
                 await self.recordCharts(snapshot)
                 self.record(snapshot, at: .now)
+                await self.checkNotices(snapshot)
                 try? await Task.sleep(for: self.interval, tolerance: .milliseconds(200))
             }
         }
@@ -100,6 +105,44 @@ public final class Store {
         let slept = lastClocks.map { (now - $0.all) - (awake - $0.awake) > .seconds(10) } ?? false
         lastClocks = (awake, now)
         charts.add(readings, at: .now, afterSleep: slept)
+    }
+
+    private func checkNotices(_ snapshot: SystemSnapshot) async {
+        let wanted = preferences.notices
+        noticeTimers = noticeTimers.filter { wanted.contains($0.key) }
+        for notice in Notice.allCases where wanted.contains(notice) {
+            let isProblem: Bool?
+            var wait = Duration.zero, chip: Double?
+            switch notice {
+            case .temperature:
+                // Every 10 s is enough for a minute's wait, and keeps it cheap.
+                if let lastChipCheck, .now - lastChipCheck < .seconds(9) { continue }
+                lastChipCheck = .now
+                chip = await sensorReader.read(temperatures: .chip, fans: false, power: false).chip.value
+                isProblem = chip.map { $0 > Double(preferences.temperatureLimit) }
+                wait = .seconds(60)
+            case .overheating: isProblem = snapshot.thermal.value.map { $0 == .serious || $0 == .critical }
+            case .memory: isProblem = snapshot.pressure.value.map { $0 != .normal }
+            case .cpu:
+                isProblem = snapshot.cpu.value.map { $0.total > 0.9 }
+                wait = .seconds(60 * preferences.busyMinutes)
+            }
+            if noticeTimers[notice, default: NoticeTimer()].isDue(isProblem, after: wait, at: .now) {
+                Task { [chip] in await send(notice, chip: chip) }
+            }
+        }
+    }
+
+    private func send(_ notice: Notice, chip: Double?) async {
+        var app: AppUsage?
+        if notice != .memory {
+            // A reader of its own: sharing one would disturb the Apps page.
+            let usage = AppUsageReader()
+            _ = await usage.read()
+            try? await Task.sleep(for: .seconds(2))
+            app = await usage.read().value.flatMap(Calculator.busiest)
+        }
+        onNotice?(DueNotice(notice: notice, chip: chip, busiestApp: app))
     }
 
     private func readMenuBarSensors() async -> SensorReadings? {

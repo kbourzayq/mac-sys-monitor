@@ -18,8 +18,15 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var usesFahrenheit = false
     public var usesBits = false
     public var appearance = Appearance.system
+    /// The alerts that send a notification.
+    public var notices: Set<Notice> = []
+    /// Celsius.
+    public var temperatureLimit = 95
+    public var busyMinutes = 5
 
     public static let refreshChoices = [1, 2, 5]
+    public static let temperatureChoices = [90, 95, 100]
+    public static let busyChoices = [1, 5, 10]
     static let key = "preferences"
 
     public init() {}
@@ -40,8 +47,13 @@ public struct Preferences: Codable, Equatable, Sendable {
         read(.usesFahrenheit, &usesFahrenheit)
         read(.usesBits, &usesBits)
         read(.appearance, &appearance)
+        read(.notices, &notices)
+        read(.temperatureLimit, &temperatureLimit)
+        read(.busyMinutes, &busyMinutes)
         if menuBar.isEmpty { menuBar = Preferences().menuBar }
         if !Self.refreshChoices.contains(refresh) { refresh = Preferences().refresh }
+        if !Self.temperatureChoices.contains(temperatureLimit) { temperatureLimit = Preferences().temperatureLimit }
+        if !Self.busyChoices.contains(busyMinutes) { busyMinutes = Preferences().busyMinutes }
     }
 
     static func load(from defaults: UserDefaults) -> Preferences {

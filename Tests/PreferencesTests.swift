@@ -14,6 +14,8 @@ import Testing
         store.preferences.show(.fan, true)
         store.preferences.refresh = 5
         store.preferences.appearance = .dark
+        store.preferences.notices = [.cpu]
+        store.preferences.busyMinutes = 10
         #expect(Store(defaults: defaults).preferences == store.preferences)
         #expect(store.preferences.menuBar == [.cpu, .memory, .fan])
     }
@@ -27,7 +29,7 @@ import Testing
     }
 
     @Test func aDamagedSettingDoesNotResetTheOthers() throws {
-        let preferences = try decode(#"{"usesBits": true, "refresh": 0, "appearance": "pink", "menuBar": ["clock"]}"#)
+        let preferences = try decode(#"{"usesBits": true, "refresh": 0, "appearance": "pink", "notices": ["rain"], "temperatureLimit": 20, "busyMinutes": 0, "menuBar": ["clock"]}"#)
         var expected = Preferences()
         expected.usesBits = true
         #expect(preferences == expected)

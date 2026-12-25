@@ -85,16 +85,19 @@ private extension PanelPage {
     }
 }
 
-/// Used by the panel, with icons, and by the Dashboard, without.
+/// Used by the panel and Settings, with icons, and by the Dashboard, without.
 struct Segments<Item: RawRepresentable<String> & CaseIterable & Hashable>: View {
     @Binding var selection: Item
     var icon: ((Item) -> (name: String, hue: Palette.Hue))?
+    /// Puts the icon beside the text instead of above it.
+    var isOneLine = false
 
     var body: some View {
+        let layout = isOneLine ? AnyLayout(HStackLayout(spacing: 5)) : AnyLayout(VStackLayout(spacing: 2))
         HStack(spacing: 2) {
             ForEach(Array(Item.allCases), id: \.self) { item in
                 Button { selection = item } label: {
-                    VStack(spacing: 2) {
+                    layout {
                         if let icon = icon?(item) {
                             Image(systemName: icon.name)
                                 .font(.system(size: 14, weight: .medium))
@@ -103,11 +106,11 @@ struct Segments<Item: RawRepresentable<String> & CaseIterable & Hashable>: View 
                                 .accessibilityHidden(true)
                         }
                         Text(item.rawValue)
-                            .font(.system(size: icon == nil ? 12 : 11, weight: item == selection ? .semibold : .regular))
+                            .font(.system(size: icon == nil || isOneLine ? 12 : 11, weight: item == selection ? .semibold : .regular))
                             .foregroundStyle(item == selection ? Palette.ink : Palette.dim)
                             .fixedSize()
                     }
-                    .frame(maxWidth: .infinity).frame(height: icon == nil ? 24 : 38)
+                    .frame(maxWidth: .infinity).frame(height: icon == nil ? 24 : isOneLine ? 28 : 38)
                     .background(item == selection ? Palette.line : .clear, in: RoundedRectangle(cornerRadius: 6))
                     .contentShape(Rectangle())
                 }

@@ -45,6 +45,10 @@ public enum Format {
         "\(decimal(inFahrenheit ? celsius * 9 / 5 + 32 : celsius, places: places))°"
     }
 
+    public static func degreesWithUnit(_ celsius: Double, inFahrenheit: Bool) -> String {
+        "\(decimal(inFahrenheit ? celsius * 9 / 5 + 32 : celsius, places: 0)) \(inFahrenheit ? "°F" : "°C")"
+    }
+
     /// Per app, where 100% is one core and a little is not nothing.
     public static func appPercent(_ fraction: Double) -> String {
         fraction > 0 && fraction < 0.005 ? "<1%" : percent(fraction)

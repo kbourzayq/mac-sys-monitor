@@ -7,6 +7,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     private static let padding = 6.0
     private let store = Store()
     private let machine = Machine()
+    private let notifier = Notifier()
     private var item: NSStatusItem?
     private var popover: NSPopover?
     private var settings: NSWindow?
@@ -37,6 +38,15 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
             self?.applyAppearance()
             self?.redraw()
         }
+        store.onNotice = { [weak self] notice in
+            guard let self else { return }
+            notifier.send(notice, store.preferences)
+        }
+        notifier.onClick = { [weak self] in
+            if self?.popover == nil { self?.showPanel() }
+        }
+        // Also connects the notifier, since a click on an old notification can be what opened the app.
+        if !store.preferences.notices.isEmpty { Task { await notifier.checkPermission() } }
         applyAppearance()
         store.start()
     }
@@ -100,7 +110,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     }
 
     @objc private func showSettings() {
-        let window = settings ?? window("Mac Sys Monitor Settings", SettingsView(store: store, machine: machine))
+        let window = settings ?? window("Mac Sys Monitor Settings", SettingsView(store: store, machine: machine, notifier: notifier))
         settings = window
         show(window)
     }
@@ -147,7 +157,12 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     private func togglePanel() {
         if let popover { return popover.performClose(nil) }
         // The click that dismissed the panel also arrives here and must not reopen it.
-        guard let button = item?.button, ProcessInfo.processInfo.systemUptime - popoverClosedAt > 0.2 else { return }
+        guard ProcessInfo.processInfo.systemUptime - popoverClosedAt > 0.2 else { return }
+        showPanel()
+    }
+
+    private func showPanel() {
+        guard let button = item?.button else { return }
         let popover = NSPopover()
         popover.behavior = .transient
         popover.animates = false // Clicks are lost during the half-second closing animation.

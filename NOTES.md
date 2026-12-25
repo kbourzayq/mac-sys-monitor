@@ -132,6 +132,9 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Once a minute with everything closed, read temperatures, fans and GPU power for the 24 h charts, using a **separate** energy tracker so its baseline survives.
 - Charts: ~360 buckets. Break the line at gaps longer than max(150 s, 2.5 buckets). Minute averages skip missing samples and never turn them into 0.
 - Alerts: no reading, or a pause over 30 s, restarts the "sustained" timer.
+- An alert comes again only after the problem has been gone for a full minute; a missing reading doesn't count as gone.
+- The temperature alert reads only the chip's sensors, every 10 s, and only while it's on. All four alerts on: 0.18 % of one core, against 0.17 % with all off (one minute each).
+- The busiest app is measured over 2 s when an alert is due, and named only if it uses at least half a core. macOS hides its own processes from us, so they are never named.
 
 ## Number formats
 - Memory is binary but labelled GB, like Activity Monitor. Network is decimal (1 KB = 1,000 bytes).

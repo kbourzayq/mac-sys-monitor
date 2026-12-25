@@ -5,8 +5,40 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var store: Store
     let machine: Machine
+    let notifier: Notifier
+    @State private var page = Page.general
+
+    private enum Page: String, CaseIterable {
+        case general = "General", alerts = "Alerts"
+
+        var icon: (name: String, hue: Palette.Hue) {
+            switch self {
+            case .general: ("gearshape", Palette.blue)
+            case .alerts: ("bell.badge", Palette.red)
+            }
+        }
+    }
 
     var body: some View {
+        VStack(spacing: 0) {
+            Segments(selection: $page, icon: \.icon, isOneLine: true).padding(.horizontal, 20).padding(.top, 12)
+            switch page {
+            case .general: general
+            case .alerts: AlertSettings(preferences: $store.preferences, notifier: notifier)
+            }
+        }
+        .formStyle(.grouped)
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .font(.system(size: 13))
+        .scrollDisabled(true)
+        .scrollContentBackground(.hidden)
+        .frame(width: 440)
+        .fixedSize()
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var general: some View {
         Form {
             Section("Menu bar") {
                 MenuBarPreview(store: store, machine: machine)
@@ -32,13 +64,6 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
         }
-        .formStyle(.grouped)
-        .toggleStyle(.switch)
-        .controlSize(.small)
-        .font(.system(size: 13))
-        .scrollDisabled(true)
-        .frame(width: 440)
-        .fixedSize()
     }
 
     private func row(_ item: MenuBarItem) -> some View {
@@ -94,14 +119,77 @@ private struct MenuBarPreview: View {
     }
 }
 
+private struct AlertSettings: View {
+    @Binding var preferences: Preferences
+    let notifier: Notifier
+
+    var body: some View {
+        Form {
+            if notifier.isBlocked, !preferences.notices.isEmpty {
+                HStack {
+                    Label("macOS is blocking notifications", systemImage: "bell.slash").foregroundStyle(Palette.warning)
+                    Spacer()
+                    Button("Open System Settings", action: notifier.openSystemSettings)
+                }
+            }
+            Section {
+                row(.temperature, "High temperature", "Chip above this for a minute", icon: "thermometer.high", tile: Palette.red.light) {
+                    Picker("Limit", selection: $preferences.temperatureLimit) {
+                        ForEach(Preferences.temperatureChoices, id: \.self) {
+                            Text(Format.degreesWithUnit(Double($0), inFahrenheit: preferences.usesFahrenheit))
+                        }
+                    }
+                }
+                row(.overheating, "Mac overheating", "When macOS slows your Mac down to cool it", icon: "flame", tile: 0xC2570C) {}
+                row(.memory, "Memory pressure", "When macOS says memory is running low", icon: "memorychip", tile: Palette.teal.light) {}
+                row(.cpu, "CPU busy for too long", "Above 90% for this long", icon: "cpu", tile: Palette.blue.light) {
+                    Picker("Time", selection: $preferences.busyMinutes) {
+                        ForEach(Preferences.busyChoices, id: \.self) { Text("\($0) min").accessibilityLabel("\($0) minutes") }
+                    }
+                }
+            } footer: {
+                Text("Each alert comes once, then waits until the problem has passed.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .task { await check() }
+        // The user may have just changed it in System Settings.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await check() } }
+    }
+
+    private func check() async {
+        if !preferences.notices.isEmpty { await notifier.checkPermission() }
+    }
+
+    private func row(_ notice: Notice, _ title: String, _ note: String, icon: String, tile: Int, @ViewBuilder choice: () -> some View) -> some View {
+        let isOn = preferences.notices.contains(notice)
+        return HStack {
+            SettingLabel(title, note: note, icon: icon, tile: tile)
+            Spacer()
+            choice().labelsHidden().fixedSize().disabled(!isOn)
+            Toggle(title, isOn: Binding { isOn } set: { set(notice, $0) }).labelsHidden().accessibilityHint(note)
+        }
+    }
+
+    private func set(_ notice: Notice, _ isOn: Bool) {
+        if isOn {
+            preferences.notices.insert(notice)
+            Task { await notifier.requestPermission() }
+        } else {
+            preferences.notices.remove(notice)
+        }
+    }
+}
+
 /// White on a coloured tile, like the rows of System Settings.
 private struct SettingLabel: View {
     let title: String
+    let note: String?
     let icon: String
     let tile: Int
 
-    init(_ title: String, icon: String, tile: Int) {
-        (self.title, self.icon, self.tile) = (title, icon, tile)
+    init(_ title: String, note: String? = nil, icon: String, tile: Int) {
+        (self.title, self.note, self.icon, self.tile) = (title, note, icon, tile)
     }
 
     var body: some View {
@@ -111,7 +199,10 @@ private struct SettingLabel: View {
                 .frame(width: 22, height: 22)
                 .background(Color(nsColor: NSColor(hex: tile)), in: RoundedRectangle(cornerRadius: 5.5))
                 .accessibilityHidden(true)
-            Text(title)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let note { Text(note).font(.system(size: 11)).foregroundStyle(.secondary) }
+            }
         }
     }
 }
@@ -130,10 +221,7 @@ private struct LaunchAtLogin: View {
 
     var body: some View {
         Toggle(isOn: Binding { status == .enabled } set: { set($0) }) {
-            VStack(alignment: .leading, spacing: 2) {
-                SettingLabel("Launch at login", icon: "power", tile: Palette.green.light)
-                if let note { Text(note).font(.system(size: 11)).foregroundStyle(.secondary).padding(.leading, 32) }
-            }
+            SettingLabel("Launch at login", note: note, icon: "power", tile: Palette.green.light)
         }
         .disabled(!Self.isInstalled)
     }

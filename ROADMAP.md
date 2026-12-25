@@ -40,11 +40,11 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Diagnostics table showing where every number comes from
 
 ## Version 6: Alerts as notifications (off by default)
-- [ ] High temperature
-- [ ] Mac is overheating (thermal state)
-- [ ] Memory pressure
-- [ ] CPU busy for too long
-- [ ] Temperature and CPU alerts name the busiest app
+- [x] High temperature
+- [x] Mac is overheating (thermal state)
+- [x] Memory pressure
+- [x] CPU busy for too long
+- [x] Temperature and CPU alerts name the busiest app
 
 ## Version 7: Optional extra
 - [ ] Live CPU and Neural Engine power (needs a one-time admin setup)
