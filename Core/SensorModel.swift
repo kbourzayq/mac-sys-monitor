@@ -17,8 +17,8 @@ public struct SensorReadings: Sendable {
     public let temperatures: Reading<[TemperatureSensor]>
     /// Empty on a Mac without a fan.
     public let fans: Reading<[Fan]>
-    /// Watts.
-    public let gpuPower: Reading<Double>
+    /// Watts. The chip's includes the GPU.
+    public let gpuPower, chipPower, macPower: Reading<Double>
 
     // shortcut: some older chips report fast cores only while busy, so "chip" may jump there; revisit when tested on one.
     static let chipPrefixes = ["Tp", "Te"], gpuPrefixes = ["Tg"]

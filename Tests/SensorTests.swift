@@ -47,12 +47,13 @@ import Testing
 
 @Test func averagesOnlyTheRightSensors() {
     func readings(_ sensors: [TemperatureSensor]) -> SensorReadings {
-        SensorReadings(temperatures: .value(sensors), fans: .value([]), gpuPower: .unavailable(""))
+        SensorReadings(temperatures: .value(sensors), fans: .value([]), gpuPower: .unavailable(""), chipPower: .unavailable(""), macPower: .unavailable(""))
     }
     let some = readings([.init(code: "Tp01", celsius: 60), .init(code: "Te01", celsius: 40), .init(code: "TB0T", celsius: 30)])
     #expect(some.chip == .value(50))
     #expect(some.gpu.value == nil, "no GPU sensor is not 0°")
     #expect(!Calculator.isPlausible(celsius: 0) && !Calculator.isPlausible(celsius: 8.4) && Calculator.isPlausible(celsius: 43))
+    #expect(!Calculator.isPlausible(watts: 0) && !Calculator.isPlausible(watts: -1) && Calculator.isPlausible(watts: 0.4))
 }
 
 @Test func formatsAppUse() {
@@ -65,6 +66,9 @@ import Testing
     // Passes on a Mac without them too: then every reading must give a reason.
     let sensors = await SensorReader().read()
     if let chip = sensors.chip.value { #expect(Calculator.isPlausible(celsius: chip)) } else { #expect(sensors.chip.reason?.isEmpty == false) }
+    for power in [sensors.chipPower, sensors.macPower] { #expect(power.value.map { $0 > 0 } ?? (power.reason?.isEmpty == false)) }
+    let menuBar = await SensorReader().read(temperatures: .chip)
+    #expect(menuBar.macPower.value == nil, "only read for the Sensors page")
     if let fans = sensors.fans.value { #expect(fans.allSatisfy { $0.rpm <= $0.maximum * 1.2 }) }
     let reader = AppUsageReader()
     _ = await reader.read()

@@ -16,10 +16,9 @@ struct SensorsPage: View {
         VStack(spacing: 0) {
             PanelSection { temperatures }
             Palette.line.frame(height: 1)
-            PanelSection {
-                fans
-                Row("GPU power", icon: "bolt", iconColor: Palette.color(Palette.yellow)) { ReadingView(reading: reading(\.gpuPower)) { Text(Format.watts($0)) } }
-            }
+            PanelSection { fans }
+            Palette.line.frame(height: 1)
+            PanelSection { power }
             Palette.line.frame(height: 1)
             PanelSection { all(reading(\.temperatures)) }
         }
@@ -74,6 +73,23 @@ struct SensorsPage: View {
                 }
             }
         }
+    }
+
+    // MARK: Power
+
+    @ViewBuilder private var power: some View {
+        HStack(spacing: 8) {
+            RowIcon(name: "bolt", color: Palette.color(Palette.yellow))
+            Text("Power").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+        }
+        .frame(height: 22)
+        watts("Whole Mac", icon: "laptopcomputer", color: Palette.app, \.macPower)
+        watts("Chip", icon: "cpu", color: Self.chip, \.chipPower).help("Includes the CPU and the GPU")
+        watts("GPU", icon: "square.3.layers.3d", color: Self.gpu, \.gpuPower)
+    }
+
+    private func watts(_ title: String, icon: String, color: Color, _ path: KeyPath<SensorReadings, Reading<Double>>) -> some View {
+        Row(title, icon: icon, iconColor: color) { ReadingView(reading: reading(path)) { Text(Format.watts($0)) } }
     }
 
     // MARK: All sensors

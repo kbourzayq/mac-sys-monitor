@@ -99,6 +99,8 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Keep only 20–110 °C. P-core sensors report only while those cores are busy; idle placeholders are 0–8.4 °C.
 - Chip temperature = average of `Te` + `Tg`, so it doesn't jump when P-cores wake. Orange from 60 °C, red from 70 °C.
 - Fans: `FNum`, then `F{n}Ac`/`F{n}Mn`/`F{n}Mx` for actual/min/max. 0 rpm is normal: show "Off".
+- Power, in watts, type `flt `: `PSTR` is the whole Mac, `PHPC` the chip. Undocumented, tested on one Mac only. Two busy cores: 7 → 19 W and 3 → 14 W. A busy GPU: `PHPC` rose 16.5 W while IOReport's GPU counter rose 15.9 W.
+- These are readings of the moment, while GPU power is an average since the last one, so the GPU can briefly show more than the chip.
 
 ## IOReport (power)
 - `dlopen("/usr/lib/libIOReport.dylib")`: it's in the shared cache, so there's no file on disk. Never link it.
@@ -116,7 +118,8 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - If the format is unexpected, reject all of it.
 - Transfers that start and finish between samples are missed; say so in the docs.
 
-## powermetrics (optional)
+## powermetrics (not used)
+Left out on purpose: it needs a permanent sudo rule, and only adds CPU and Neural Engine power on their own.
 - Exact command: `/usr/bin/powermetrics -f plist -s cpu_power,gpu_power -i 1000 -n -1 -b 1 --handle-invalid-values`
 - Sudo rule in `/etc/sudoers.d/`, one line, checked with `visudo -c` before installing:
   `<user> ALL=(root) NOPASSWD: /usr/bin/powermetrics -f plist -s cpu_power\,gpu_power -i 1000 -n -1 -b 1 --handle-invalid-values`

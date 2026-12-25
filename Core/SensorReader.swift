@@ -28,7 +28,8 @@ public actor SensorReader {
     private func read(_ temperatures: Temperatures, fans wantsFans: Bool, power: Reading<Double>) -> SensorReadings {
         let opened = Reading { () throws(ReadError) in try open() }
         if let reason = opened.reason {
-            return SensorReadings(temperatures: .unavailable(reason), fans: .unavailable(reason), gpuPower: power)
+            return SensorReadings(temperatures: .unavailable(reason), fans: .unavailable(reason), gpuPower: power,
+                                  chipPower: .unavailable(reason), macPower: .unavailable(reason))
         }
         let keys: [UInt32] = switch temperatures {
         case .all: temperatureKeys
@@ -36,11 +37,17 @@ public actor SensorReader {
         case .chipAndGPU: keys(SensorReadings.chipPrefixes + SensorReadings.gpuPrefixes)
         case .none: []
         }
+        // Only the Sensors page shows these, and only it asks for everything.
+        func total(_ key: String, of what: String) -> Reading<Double> {
+            guard temperatures == .all else { return .unavailable(Self.skipped) }
+            return float(Self.code(key)).flatMap { Calculator.isPlausible(watts: $0) ? .value($0) : nil } ?? .unavailable("This Mac has no \(what) power sensor we can read")
+        }
         let sensors = keys.compactMap { key in
             float(key).flatMap { Calculator.isPlausible(celsius: $0) ? TemperatureSensor(code: Self.name(key), celsius: $0) : nil }
         }
         return SensorReadings(temperatures: sensors.isEmpty ? .unavailable("The temperature sensors did not answer") : .value(sensors),
-                              fans: wantsFans ? fans() : .unavailable(Self.skipped), gpuPower: power)
+                              fans: wantsFans ? fans() : .unavailable(Self.skipped), gpuPower: power,
+                              chipPower: total("PHPC", of: "chip"), macPower: total("PSTR", of: "whole-Mac"))
     }
 
     private func keys(_ prefixes: [String]) -> [UInt32] {

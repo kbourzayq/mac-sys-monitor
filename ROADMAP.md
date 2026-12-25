@@ -47,7 +47,8 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Temperature and CPU alerts name the busiest app
 
 ## Version 7: Optional extra
-- [ ] Live CPU and Neural Engine power (needs a one-time admin setup)
+- [x] Live power of the whole Mac and of the chip
+- [ ] Left out for now: CPU and Neural Engine power on their own (needs a one-time admin setup)
 
 ## In every version
 - [ ] Missing readings show "—" with the reason, never a fake number

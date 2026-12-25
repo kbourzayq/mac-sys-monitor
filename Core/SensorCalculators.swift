@@ -2,6 +2,9 @@ extension Calculator {
     /// Sensors that are asleep or missing report values far outside what a running Mac can have.
     public static func isPlausible(celsius: Double) -> Bool { (20...110).contains(celsius) }
 
+    /// A running Mac always uses some power, so 0 means the sensor isn't working.
+    public static func isPlausible(watts: Double) -> Bool { watts > 0 && watts < 1000 }
+
     /// Use per app, helpers included. Nil when the window is too short or long to compare.
     public static func appUsage(from old: [ProcessCounters], to new: [ProcessCounters], seconds: Double,
                                 owner: (Int32) -> (pid: Int32, name: String)) -> [AppUsage]? {
