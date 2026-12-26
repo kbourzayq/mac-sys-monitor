@@ -127,7 +127,7 @@ enum ProcessDetailsReader {
         return (days * 86_400 + clock.reduce(0) { $0 * 60 + ($1 ?? 0) }, parts[1].trimmingCharacters(in: .whitespaces))
     }
 
-    private static func files(_ pid: Int32, _ opened: [proc_fdinfo]) -> OpenFiles {
+    static func files(_ pid: Int32, _ opened: [proc_fdinfo]) -> OpenFiles {
         OpenFiles(opened.filter { $0.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) }.map { file in
             var info = vnode_fdinfowithpath()
             guard proc_pidfdinfo(pid, file.proc_fd, PROC_PIDFDVNODEPATHINFO, &info, Int32(MemoryLayout<vnode_fdinfowithpath>.size)) > 0 else { return nil }

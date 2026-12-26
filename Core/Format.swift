@@ -32,6 +32,11 @@ public enum Format {
         minutes < 60 ? "\(minutes) min" : minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
     }
 
+    /// "0.4 s", "12 s", "3 min" or "2 h 5 min".
+    static func runTime(_ seconds: Double) -> String {
+        seconds < 0.05 ? "less than \(decimal(0.1, places: 1)) s" : seconds < 9.95 ? "\(decimal(seconds, places: 1)) s" : seconds < 59.5 ? "\(Int(seconds.rounded())) s" : duration(max(1, Int(seconds / 60)))
+    }
+
     public static func ago(_ seconds: Double) -> String {
         switch seconds {
         case ..<60: "just now"

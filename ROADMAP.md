@@ -101,9 +101,9 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Who signed it: Apple, a known developer or nobody
 
 ## Version 18: Diagnosis
-- [ ] "What is it doing?": records an app for a few seconds, then shows where it spends its time
-- [ ] "Who is using this?": type a file, folder or port to find the process
-- [ ] Timeline of started and ended processes; says that very brief ones can be missed
+- [x] "What is it doing?": records an app for a few seconds, then shows where it spends its time
+- [x] "Who is using this?": type a file, folder or port to find the process
+- [x] Timeline of started and ended processes; says that very brief ones can be missed
 
 ## Version 19: Startup and background items
 - [ ] Everything that starts by itself, who signed it and whether it is running

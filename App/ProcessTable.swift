@@ -18,7 +18,6 @@ struct ProcessTable: NSViewRepresentable {
         scroll.documentView = context.coordinator.outline
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
-        actions.view = context.coordinator.outline
         return scroll
     }
 

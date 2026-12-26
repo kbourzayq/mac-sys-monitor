@@ -93,18 +93,32 @@ public final class Store {
     public private(set) var glanceChip: Reading<Double>?
     /// Nil while the Processes window is closed or before its first reading.
     public private(set) var processes: Reading<[ProcessRow]>?
+    /// What started and ended since the Processes window opened, newest first.
+    public private(set) var timeline: [ProcessEvent] = []
+    @ObservationIgnored private var watcher: ProcessWatcher?
+    public func clearTimeline() { watcher?.clear() }
     @ObservationIgnored private var processTask: Task<Void, Never>?
     /// The last minute of each process, since the window opened.
     @ObservationIgnored private var processHistory: [ProcessRow.ID: [HistoryPoint]] = [:]
     public func history(of id: ProcessRow.ID) -> [HistoryPoint] { processHistory[id] ?? [] }
-    /// While true, `processes` is kept up to date.
+    @ObservationIgnored private var openings = 0
+    /// While true, `processes` and `timeline` are kept up to date.
     @ObservationIgnored public var isProcessesOpen = false {
         didSet {
             guard isProcessesOpen != oldValue else { return }
             processTask?.cancel()
             processes = nil
             processHistory = [:]
+            (watcher, timeline) = (nil, [])
             guard isProcessesOpen else { return }
+            openings += 1
+            let opening = openings
+            watcher = ProcessWatcher { [weak self] events in
+                Task { @MainActor in
+                    // One from an earlier opening can still arrive.
+                    if let self, self.isProcessesOpen, opening == self.openings { self.timeline = events }
+                }
+            }
             // A new one each time, so nothing is compared with an earlier opening.
             let reader = ProcessReader()
             processTask = repeating { store in
@@ -112,6 +126,7 @@ public final class Store {
                 guard !Task.isCancelled else { return }
                 store.processHistory = HistoryPoint.add(processes.value ?? [], to: store.processHistory, at: .now)
                 store.processes = processes
+                store.watcher?.refresh()
             }
         }
     }

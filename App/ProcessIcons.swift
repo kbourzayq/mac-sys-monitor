@@ -11,8 +11,11 @@ final class ProcessIcons {
 
     /// Nil for command-line tools and services of macOS itself.
     func icon(_ row: ProcessRow, in rows: [Int32: ProcessRow]) -> NSImage? {
-        row.appPaths(in: rows).lazy.compactMap(icon).first
+        row.appPaths(in: rows).lazy.compactMap { self.icon($0) }.first
     }
+
+    /// For one that may be gone: only the app its file is in.
+    func icon(path: String) -> NSImage? { path.range(of: ".app/").flatMap { icon(String(path[..<$0.upperBound].dropLast())) } }
 
     private func icon(_ path: String) -> NSImage? {
         if let known = icons[path] { return known }

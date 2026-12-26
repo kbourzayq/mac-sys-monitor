@@ -9,8 +9,11 @@ struct ProcessDetailsView: View {
     @State private var watch: ProcessWatch
     @State private var page = Page.overview
     @State private var showsWholeCommand = false
+    @State private var recorder = ActivityRecorder()
+    /// Changes with each recording. Nil stops it.
+    @State private var recording: UUID?
 
-    private enum Page: String, CaseIterable { case overview = "Overview", files = "Files", connections = "Connections" }
+    private enum Page: String, CaseIterable { case overview = "Overview", files = "Files", connections = "Connections", activity = "Activity" }
 
     init(_ row: ProcessRow, store: Store, icon: NSImage?, openDetails: @escaping (ProcessRow) -> Void) {
         (self.store, self.icon, self.openDetails) = (store, icon, openDetails)
@@ -28,6 +31,9 @@ struct ProcessDetailsView: View {
             case .overview: overview
             case .files: files
             case .connections: connections
+            case .activity:
+                ActivityView(name: watch.row.name, state: recorder.state, isYours: watch.row.uid == getuid(), hasEnded: watch.endedAt != nil,
+                             record: { recording = UUID() }, cancel: { recording = nil })
             }
         }
         .padding(16)
@@ -37,6 +43,8 @@ struct ProcessDetailsView: View {
         .foregroundStyle(Palette.ink)
         .background(Palette.background)
         .task { await watch.follow(store) }
+        // Here, so another tab doesn't stop it, but closing the window does.
+        .task(id: recording) { if recording != nil { await recorder.record(watch.row) } }
     }
 
     private var header: some View {
@@ -63,7 +71,7 @@ struct ProcessDetailsView: View {
 
     private func title(_ page: Page) -> String {
         let count: Int? = switch page {
-        case .overview: nil
+        case .overview, .activity: nil
         case .files: watch.details?.files.value?.files.count
         case .connections: watch.details?.connections.value?.count
         }

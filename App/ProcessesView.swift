@@ -11,42 +11,128 @@ struct ProcessesView: View {
     @State private var selection: ProcessRow.ID?
     @State private var actions = ProcessActions()
 
-    private enum Layout: String, CaseIterable { case tree = "Tree", list = "List" }
+    /// What was looked for last, and what it gave.
+    @State private var target = ""
+    @State private var found = UseTable.Search.none
+    @State private var looking = 0
+
+    private enum Layout: String, CaseIterable { case tree = "Tree", list = "List", timeline = "Timeline", uses = "Who uses it?" }
 
     var body: some View {
         let rows = store.processes?.value ?? []
-        let tree = ProcessTree(rows, isTree: layout == .tree, search: search, sort: sort)
-        let selected = rows.first { $0.id == selection && $0.change != .ended }
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Segments(selection: $layout).frame(width: 154)
-                TextField("Name, ID or user", text: $search).textFieldStyle(.roundedBorder).frame(width: 240).accessibilityLabel("Search processes")
-                Spacer()
-                Group {
-                    Button(selected?.isPaused == true ? "Resume" : "Pause…") {
-                        if let selected { actions.run(selected.isPaused ? .resume : .pause, on: selected, in: tree) }
-                    }
-                    Button("Quit…") { if let selected { actions.run(.quit, on: selected, in: tree) } }
+                Segments(selection: $layout).frame(width: 330)
+                if layout == .uses { useControls } else {
+                    TextField("Name, ID or user", text: $search).textFieldStyle(.roundedBorder).frame(width: 240).accessibilityLabel("Search processes")
+                    Spacer()
+                    if layout == .timeline { Button("Clear") { store.clearTimeline() }.disabled(store.timeline.isEmpty) } else { controls(rows) }
                 }
-                .disabled(selected == nil)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            ProcessTable(tree: tree, isSearching: !search.isEmpty, sort: $sort, selection: $selection, actions: actions, openDetails: openDetails)
-                .overlay { message(tree) }
-            Palette.line.frame(height: 1)
-            HStack {
-                Text(count(rows, tree))
-                Spacer()
-                Text("“—” and “≈”: macOS hides these from normal users. Memory with ≈ is measured another way.")
+            .background(ActionAnchor(actions: actions))
+            switch layout {
+            case .tree, .list: processes(rows)
+            case .timeline: timeline(rows)
+            case .uses: uses(rows)
             }
-            .font(.system(size: 12)).foregroundStyle(Palette.dim).lineLimit(1)
-            .padding(.horizontal, 16).padding(.vertical, 8)
         }
         .frame(minWidth: 860, minHeight: 360)
         .font(.system(size: 13))
         .monospacedDigit()
         .foregroundStyle(Palette.ink)
         .background(Palette.background)
+        .task(id: looking) { if looking > 0 { await look() } }
+    }
+
+    private func controls(_ rows: [ProcessRow]) -> some View {
+        let selected = rows.first { $0.id == selection && $0.change != .ended }
+        return Group {
+            Button(selected?.isPaused == true ? "Resume" : "Pause…") { if let selected { run(selected.isPaused ? .resume : .pause, selected, rows) } }
+            Button("Quit…") { if let selected { run(.quit, selected, rows) } }
+        }
+        .disabled(selected == nil)
+    }
+
+    private func run(_ action: ProcessActions.Action, _ row: ProcessRow, _ rows: [ProcessRow]) {
+        actions.run(action, on: row, in: ProcessTree(rows, isTree: layout == .tree, search: search, sort: sort))
+    }
+
+    @ViewBuilder private func processes(_ rows: [ProcessRow]) -> some View {
+        let tree = ProcessTree(rows, isTree: layout == .tree, search: search, sort: sort)
+        ProcessTable(tree: tree, isSearching: !search.isEmpty, sort: $sort, selection: $selection, actions: actions, openDetails: openDetails)
+            .overlay { message(tree) }
+        foot(count(rows, tree), "“—” and “≈”: macOS hides these from normal users. Memory with ≈ is measured another way.")
+    }
+
+    @ViewBuilder private func foot(_ left: String, _ right: String) -> some View {
+        Palette.line.frame(height: 1)
+        HStack {
+            Text(left)
+            Spacer()
+            Text(right)
+        }
+        .font(.system(size: 12)).foregroundStyle(Palette.dim).lineLimit(1)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    private func menu(_ rows: [ProcessRow]) -> ProcessMenu { ProcessMenu(rows: rows, actions: actions, openDetails: openDetails) }
+
+    // MARK: Timeline
+
+    @ViewBuilder private func timeline(_ rows: [ProcessRow]) -> some View {
+        let search = search.trimmingCharacters(in: .whitespaces)
+        let events = search.isEmpty ? store.timeline : store.timeline.filter {
+            $0.name.localizedStandardContains(search) || $0.user.localizedStandardContains(search) || String($0.pid).hasPrefix(search)
+        }
+        TimelineTable(events: events, isSearching: !search.isEmpty, menu: menu(rows))
+        foot("Recorded while a Processes window is open, then forgotten.", "The briefest processes can be missed. System ones show at the next refresh.")
+    }
+
+    // MARK: Who uses it
+
+    @ViewBuilder private var useControls: some View {
+        TextField("File, folder or port", text: $target).textFieldStyle(.roundedBorder).frame(width: 320).onSubmit { looking += 1 }
+        Button("Choose…", action: choose)
+        Spacer()
+        Button("Look again") { looking += 1 }.disabled(target.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
+    @ViewBuilder private func uses(_ rows: [ProcessRow]) -> some View {
+        UseTable(search: found, menu: menu(rows))
+        if case .found(let lines, let isPort) = found {
+            let count = Set(lines.map(\.row.pid)).count
+            foot(count == 1 ? "1 process" : "\(count.formatted()) processes",
+                 isPort ? "For ports, macOS names system processes too." : "Files of system processes are hidden, so one of them may use it too.")
+        }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.prompt = "Choose"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        target = (url.path as NSString).abbreviatingWithTildeInPath
+        looking += 1
+    }
+
+    private func look() async {
+        let text = target.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return found = .none }
+        let what = UseFinder.Target(text)
+        if what == .missing { return found = .missing(text) }
+        found = .looking
+        let result = await UseFinder.find(what)
+        guard !Task.isCancelled else { return }
+        switch result {
+        case .unavailable(let reason): found = .failed(reason)
+        case .value(let uses):
+            let rows = Dictionary((store.processes?.value ?? []).filter { $0.change != .ended }.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+            let isPort = if case .port = what { true } else { false }
+            found = .found(uses.compactMap { use in
+                rows[use.pid].map { UseTable.Line(use: use, row: $0, icon: ProcessIcons.shared.icon($0, in: rows)) }
+            }, isPort: isPort)
+        }
     }
 
     private func count(_ rows: [ProcessRow], _ tree: ProcessTree) -> String {

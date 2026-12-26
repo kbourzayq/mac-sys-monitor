@@ -167,7 +167,7 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Cost, Release: about 2.4 % of one core with the page open (10 s). At rest just after launch 0.15 and 0.20 % (20 s each), 14 MB. Version 13 read 0.43 % and 54 MB after 12 hours of running: measure a long run again.
 - Checked with Node, `npm run` and Python. Not seen yet: Docker, tmux, tools that restart a server, the page in the notch.
 
-## Processes (Versions 16 and 17, and checks for Versions 18 to 20)
+## Processes (Versions 16 to 18, and checks for Versions 19 and 20)
 - Without admin rights, `proc_pidinfo` and `proc_pid_rusage` answered for all 658 of the user's processes and none of the 345 others. Those give only path, parent and user (`proc_pidpath`, `PROC_PIDT_SHORTBSDINFO`).
 - `/bin/ps` runs as root, so it also gives CPU, memory and start time for the others: 11 ms for all. Its memory is `rss`, not the footprint we show elsewhere: never mix the two without saying so.
 - Cost of one read of 1,000 processes, in CPU time: 8 ms for our own calls, 40 ms with `ps` included.
@@ -194,6 +194,14 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Cost with the Processes window open: 3.8 % of one core alone, 4.6 % with one details window too.
 - Cost at rest, Release, side by side with Version 16: the same, but 0.28 to 0.40 % of one core (25 s each), above the 0.3 % limit. Cause unknown: the last comparison gave 0.15 to 0.20 %.
 - `map(Double.init)` on a `UInt64` reads its raw bits instead of converting it: write `map { Double($0) }`.
+- Recording a process, tried for Version 18: `/usr/bin/sample PID 1 -mayDie -file …` worked on the 12 busiest of the user's own, 7 of them with the hardened runtime, and is refused for system ones. A small program took no extra time; large apps took up to 10 s for a 1 s recording, spent on names (three at once). It writes a text report of 70 to 330 KB, so use a temporary file and delete it. Some functions have no name ("???"). It gives no progress.
+- The report counts waiting threads like busy ones: a thread is waiting when its top function is one such as `__semwait_signal` or `mach_msg2_trap`.
+- Who uses a file or folder: `proc_listpidspath` finds only that exact path, not what is inside a folder, and took 46 to 112 ms. Our own scan gives both: 6 ms for all open files, plus 82 ms for files in memory (`proc_pidinfo` flavour 22, not in Swift). Own processes only.
+- Who uses a port: `nettop -L 1 -n -x -J state` lists waiting and connected ports of system processes too, in about 10 ms. Not `netstat -anv`: it works from a terminal, but answers nothing, without an error, when an app such as this one starts it.
+- Stopping `sample` halfway with SIGTERM leaves the recorded process running (tried at four moments). A paused process is refused, as its threads would look busy.
+- macOS kills a copy of its own tools, such as `/bin/sleep`, unless it is signed again: tests need `codesign -f -s -`.
+- Cost, Release, windows open, side by side with Version 17: the tree is the same (about 5 %), the timeline 6.2 % of one core. The timeline takes 75 to 100 MB, mostly SwiftUI's `Table`, and didn't grow in 90 s with 14 new processes a second. Closed again: 0.34 % and 40 MB.
+- Started and ended: a list every 2 s saw 2 of 100 processes that lived 20 ms. `kqueue` with `NOTE_FORK`, then listing the processes, saw all of them, and all 100 runs of `/usr/bin/true`, for 38 ms of CPU or less. `NOTE_EXITSTATUS` gives the exit code, even for a process we didn't start. Works for 662 of 672 own processes and 1 of 346 others.
 - Not tried: anything with admin rights. The app has no developer certificate, so test how a helper can be installed, and how it can recognise our app, first.
 
 ## SMC (temperatures and fans, read-only)
