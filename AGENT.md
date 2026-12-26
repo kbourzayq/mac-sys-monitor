@@ -2,7 +2,7 @@
 
 A native macOS menu bar system monitor: CPU, memory, apps, sensors, network, disk and battery, in a panel, in the notch and in a Dashboard window.
 
-- [ROADMAP.md](ROADMAP.md): the features, in plain words. Versions 1 to 12 are done.
+- [ROADMAP.md](ROADMAP.md): the features, in plain words. Versions 1 to 13 are done.
 - [NOTES.md](NOTES.md): where each reading comes from, what it costs and the macOS traps. Read the matching section before you touch a data source, and update it when you learn something.
 
 ## Commands

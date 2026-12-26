@@ -53,7 +53,7 @@ struct PanelView: View {
             ForEach(store.alerts, id: \.self) { AlertMessage(alert: $0) }
             switch page {
             case .system: SystemPage(store: store, machine: machine)
-            case .apps: AppsPage(store: store)
+            case .apps: AppsPage(store: store, hasLid: machine.hasBattery)
             case .sensors: SensorsPage(store: store, machine: machine)
             case .network: NetworkPage(store: store)
             case .disk: DiskPage(store: store, openAnalysis: openAnalysis)

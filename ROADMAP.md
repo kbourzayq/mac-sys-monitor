@@ -75,6 +75,10 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Health, charge cycles and charging power
 - [x] Which apps drain it
 
+## Version 13: What keeps the Mac awake
+- [x] Lists every app that is stopping the Mac from sleeping, and for how long
+- [x] Says whether it keeps only the Mac awake, or the screen too
+
 ## In every version
 - [ ] Missing readings show "—" with the reason, never a fake number
 - [ ] Private: history stays in memory, and the only outside request is the public IP lookup

@@ -25,6 +25,8 @@ public final class Store {
     public private(set) var publicIP: Reading<String>?
     /// Every app. Nil while the Apps page is closed or before its first reading.
     public private(set) var apps: Reading<[AppUsage]>?
+    /// Nil while the Apps page is closed or before its first reading.
+    public private(set) var sleepBlockers: Reading<[SleepBlocker]>?
     /// Nil while the Sensors page is closed or before its first reading.
     public private(set) var sensors: SensorReadings?
     /// Only since the Sensors page was opened, up to a minute.
@@ -236,6 +238,7 @@ public final class Store {
         pageTasks.forEach { $0.cancel() }
         (networkDetails, topApps, publicIP, apps, sensors, diskSpace) = (nil, nil, nil, nil, nil, nil)
         (battery, batteryHealth, macPower, energyUse) = (nil, nil, nil, nil)
+        sleepBlockers = nil
         sensorHistory = []
         slowTask?.cancel()
         (slowAnswer, isFindingSlowness) = (nil, false)
@@ -244,6 +247,9 @@ public final class Store {
         case .apps: [repeating { store in
             let apps = await store.usage.read()
             if !Task.isCancelled { store.apps = apps }
+        }, repeating { store in
+            let blockers = await SleepBlockerReader.read()
+            if !Task.isCancelled { store.sleepBlockers = blockers }
         }]
         case .sensors: [repeating { store in
             let sensors = await store.sensorReader.read()

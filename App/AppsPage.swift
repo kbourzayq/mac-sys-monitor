@@ -4,6 +4,7 @@ import SwiftUI
 
 struct AppsPage: View {
     let store: Store
+    let hasLid: Bool
     @State private var column = Column.cpu
 
     private enum Column: String, CaseIterable {
@@ -43,9 +44,17 @@ struct AppsPage: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            topApps
+            Palette.line.frame(height: 1)
+            PanelSection { SleepBlockersView(reading: store.sleepBlockers ?? .unavailable("Waiting for the first reading"), hasLid: hasLid) }
+        }
+    }
+
+    private var topApps: some View {
         let apps = store.apps ?? .unavailable("Waiting for the first reading")
         let rows = column.top(apps.value ?? [])
-        PanelSection {
+        return PanelSection {
             HStack(spacing: 0) {
                 RowIcon(name: "square.stack.3d.up", color: Palette.cpu).font(.system(size: 15, weight: .medium))
                 Text("Top apps").fontWeight(.semibold).accessibilityAddTraits(.isHeader).padding(.leading, 8)
@@ -100,6 +109,52 @@ struct AppsPage: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(AppLabel.name(app.pid, app.name))
         .accessibilityValue(Column.allCases.map { "\($0.rawValue) \($0.text(app))" }.joined(separator: ", "))
+    }
+}
+
+private struct SleepBlockersView: View {
+    let reading: Reading<[SleepBlocker]>
+    let hasLid: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            RowIcon(name: "moon.zzz", color: Palette.color(Palette.indigo)).font(.system(size: 15, weight: .medium))
+            Text("Keeping the Mac awake").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+        }
+        .frame(height: 24)
+        // At least three rows and the note high, so the panel doesn't jump when a short block comes or goes.
+        VStack(alignment: .leading, spacing: 0) {
+            ReadingView(reading: reading) { blockers in
+                if blockers.isEmpty {
+                    Text("No app is. The Mac can sleep when you stop using it.").foregroundStyle(Palette.dim).frame(height: 24)
+                }
+                ForEach(blockers, id: \.pid) { row($0) }
+            }
+            .frame(minHeight: 24)
+            if hasLid, reading.value?.isEmpty == false {
+                Text("Closing the lid can still put the Mac to sleep.").font(.system(size: 11)).foregroundStyle(Palette.dim).padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+    }
+
+    private func row(_ blocker: SleepBlocker) -> some View {
+        HStack(spacing: 0) {
+            AppLabel(pid: blocker.pid, name: blocker.name)
+            Spacer(minLength: 8)
+            Text(blocker.keepsScreenOn ? "Mac and screen" : blocker.playsSound ? "Mac, playing sound" : "Mac").foregroundStyle(Palette.dim).fixedSize()
+            Group {
+                if let seconds = blocker.seconds {
+                    Text(seconds < 60 ? "<1 min" : Format.duration(Int(seconds / 60)))
+                } else {
+                    Text("—").foregroundStyle(Palette.dim).help("macOS did not say since when").accessibilityLabel("Time unknown")
+                }
+            }
+            .fixedSize()
+            .frame(width: 82, alignment: .trailing)
+        }
+        .frame(height: 24)
+        .accessibilityElement(children: .combine)
     }
 }
 

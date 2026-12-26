@@ -143,6 +143,17 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Energy per app is `ri_energy_nj`, the processor's part only: under 1 W of the 8 to 13 W the whole Mac used (`PSTR`). The rest is shown as its own line. Averages come from the 30-second notes; `PSTR` is read once per note.
 - Checked only on a full battery with a charger. Discharging and charging were tested with made-up values.
 
+## What keeps the Mac awake
+- `IOPMCopyAssertionsByProcess`, the list behind `pmset -g assertions`. No admin rights, 0.03 ms of CPU per read. Read only while the Apps page is open.
+- It lists only what blocks sleep now, not what might later. The reasons apps give are often useless ("Electron"), so we don't show them.
+- `AssertionTrueType` has the current name of an old type: `NoIdleSleepAssertion` is `PreventUserIdleSystemSleep`.
+- System services hold blocks for apps: `coreaudiod` for sound, `runningboardd` for Safari's media. `AssertionOnBehalfOfPID` gives the app.
+- "Playing sound" needs `audio-out` in `ResourcesUsed`. Recording should give `audio-in`; not seen yet.
+- Left out: `powerd`'s own block (the screen is on) and `UserIsActive`. They are there whenever the Mac is in use.
+- A block can be ignored: `NetworkClientActive` and others are only suggestions, above all on battery. Closing the lid can still put the Mac to sleep.
+- Cost at rest, Release, panel closed: 0.26 % of one core over 2 minutes and 0.23 % over 1 minute, against 0.29 % for Version 12. 14 MB just after launch.
+- Not seen yet: a video call, a real sleep with an empty list.
+
 ## SMC (temperatures and fans, read-only)
 - Open `AppleSMC` with `IOServiceOpen` type 0, then `IOConnectCallStructMethod` selector 2, with an 80-byte struct for input and output.
 - Offsets: key 0, data size 28, data type 32, result 40, command 42, index 44, bytes 48 (max 32). Multi-byte fields are native little-endian, including the key's four-character code.
