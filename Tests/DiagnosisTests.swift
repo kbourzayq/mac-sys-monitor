@@ -116,9 +116,12 @@ import Testing
         tcp4 *:13000<->*:*,Listen,
         mDNSResponder.693,,
         udp4 *:3000<->*:*,,
+        quic4 10.0.0.1:3000<->10.0.0.2:443,,
+        udp6 *.3000<->*.*,,
         """
         #expect(UseFinder.ports(lines, 3000).map { "\($0.0) \($0.1)" } == [
-            "3977 Waits on 127.0.0.1:3000 (TCP)", "3977 Connected from [::1]:3000 to [::1]:5000 (TCP)", "12 Waits on Any:3000 (TCP)", "693 Waits on Any:3000 (UDP)"])
+            "3977 Waits on 127.0.0.1:3000 (TCP)", "3977 Connected from [::1]:3000 to [::1]:5000 (TCP)", "12 Waits on Any:3000 (TCP)", "693 Waits on Any:3000 (UDP)",
+            "693 Connected from 10.0.0.1:3000 to 10.0.0.2:443 (QUIC)"])
     }
 
     @Test func findsWhoUsesAFolder() async throws {
@@ -181,7 +184,11 @@ import Testing
         defer { kill(shell.processIdentifier, SIGKILL) }
         let latest = OSAllocatedUnfairLock(initialState: [ProcessEvent]())
         let watcher = ProcessWatcher { events in latest.withLock { $0 = events } }
-        try await Task.sleep(for: .seconds(3))
+        // Slow Macs, such as GitHub's, need longer.
+        let limit = ContinuousClock.now + .seconds(15)
+        while ContinuousClock.now < limit, !latest.withLock({ $0.contains { $0.details.hasPrefix("Error code 7") } }) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         let by = "sh (\(shell.processIdentifier))", events = latest.withLock { $0 }
         let started = events.filter { $0.details.hasSuffix("(\(shell.processIdentifier))") }
         #expect(started.count(where: { $0.path == "/bin/sleep" }) >= 20, "started by \(by)")

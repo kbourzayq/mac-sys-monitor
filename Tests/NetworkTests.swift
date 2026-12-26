@@ -35,15 +35,17 @@ private func counters(_ received: UInt64, _ sent: UInt64, _ interface: String = 
         tcp4 10.0.0.2:5000<->1.1.1.1:443,200,20,
         Odd, name v1.2.77,0,0,
         udp4 *:5353<->*:*,,,
+        quic4 10.0.0.2:6000<->1.1.1.1:443,7,3,
+        quic6 fe80::1.6000<->2606:4700::1.443,5,2,
 
         """
 
     @Test func readsOddNamesEmptyCountsAndDuplicates() throws {
         let parsed = try #require(Calculator.parseNettop(Self.sample))
-        #expect(parsed.map(\.pid) == [1426, 77])
-        #expect(parsed.map(\.process) == ["com.apple.WebKi", "Odd, name v1.2"])
-        #expect(parsed.map(\.received) == [300, 0])
-        #expect(parsed.map(\.sent) == [30, 0])
+        #expect(parsed.map(\.pid) == [1426, 77, 77, 77])
+        #expect(parsed.map(\.process) == ["com.apple.WebKi", "Odd, name v1.2", "Odd, name v1.2", "Odd, name v1.2"])
+        #expect(parsed.map(\.received) == [300, 0, 7, 5])
+        #expect(parsed.map(\.sent) == [30, 0, 3, 2])
     }
 
     @Test func rejectsUnexpectedOutput() {
@@ -82,9 +84,10 @@ private func counters(_ received: UInt64, _ sent: UInt64, _ interface: String = 
 
     @Test func readsThisMac() async throws {
         let reader = AppTrafficReader()
-        #expect(await reader.read() == .unavailable("Measuring app traffic"))
+        #expect(await reader.read().reason == "Measuring app traffic")
         try await Task.sleep(for: .milliseconds(600))
-        let apps = try #require(await reader.read().value)
+        let second = await reader.read()
+        let apps = try #require(second.value, "\(second.reason ?? "")")
         #expect(apps.count <= 5)
     }
 }
