@@ -48,6 +48,7 @@ The next section was checked on this Mac. In the later ones, some figures come f
 - Cost, Release code, 15 s each, so rough: 0.15 % of one core before the Dashboard is opened, about 1.5 % while open, 0.13 to 0.22 % after closing it. Moving the pointer over the charts costs more.
 - Size a window before `center()`: a SwiftUI window is still empty then, and the Dashboard opened partly off the screen.
 - The app icon is drawn by `Scripts/AppIcon.swift`, which writes every size into the asset catalog. The 16 and 32 point sizes leave out the levels and the glow.
+- Disk scan speed, Release code: 486,199 files in 2 s, 142,154 files plus duplicates in 3.2 s, 11 MB at most. Totals match `du`.
 
 ## Rules
 1. Never invent a reading. Missing data is `unavailable(reason)`, shown as "—" with the reason on hover. Never 0, never another sensor.
@@ -88,6 +89,18 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 | Wi-Fi | CoreWLAN `CWWiFiClient` | No network name without Location permission |
 | Public IP | `https://ipv4.icanhazip.com`, `https://ipv6.icanhazip.com` | Validate with `inet_pton`; 5 s timeout; cache 10 min, retry failures after 1 min; refetch if the interface changes |
 | Per-app traffic | `/usr/bin/nettop -L 1 -n -x -J bytes_in,bytes_out` | See nettop below |
+
+## Disk
+- Size and free space: `statfs` on `/System/Volumes/Data`. Finder shows more free space, because it adds what macOS can free when needed (18 GB more on this Mac). The disk alert uses our lower number.
+- The scan walks that volume with `fts`, never crossing into other disks. Paths found there also work without the prefix. Sizes are the space taken (`st_blocks`), and a file with several names counts once.
+- It runs on a thread of its own with two policies set: don't download files that are only in iCloud, and don't mark files as opened. If either is refused, there is no scan.
+- macOS asks for access to Desktop, Documents, Downloads and other apps' data the first time. A refusal, or a folder that needs Full Disk Access, gives `EPERM` and is counted as "could not be read". `EACCES` means an administrator-only system folder: access wouldn't change it, so it only shows in "macOS and other".
+- "macOS and other" is what is in use minus what was measured, so it also holds snapshots and everything unread.
+- Groups go by place: `/Applications`, home, `~/Library`; developer files are `~/Library/Developer`, `/opt`, `/usr/local`, hidden folders in home, `node_modules`, `DerivedData`, `.build` and `.git`.
+- Only files and folders of 10 MB or more are kept, to save memory. Apps, photo libraries and the Trash count as one item: nothing inside them is listed or compared.
+- Old: over 100 MB, in the user's or developer files, not opened or changed for a year by file dates and Spotlight's last-used date.
+- Duplicates: the user's own files over 1 MB, compared by length, then the first 64 KB, then everything (SHA-256). Copies made in Finder share their space (same clone id), so they aren't counted as savings.
+- Without a developer certificate the app's signature changes with every build, so macOS may ask for access again after an update.
 
 ## SMC (temperatures and fans, read-only)
 - Open `AppleSMC` with `IOServiceOpen` type 0, then `IOConnectCallStructMethod` selector 2, with an 80-byte struct for input and output.

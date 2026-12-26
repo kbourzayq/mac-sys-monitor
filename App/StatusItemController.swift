@@ -12,6 +12,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     private var popover: NSPopover?
     private var settings: NSWindow?
     private var dashboard: NSWindow?
+    private var analysis: NSWindow?
     private var popoverClosedAt = 0.0
     private let layer = CALayer()
     private var drawn: MenuBarGlyph?
@@ -123,6 +124,17 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         show(window)
     }
 
+    private func showAnalysis() {
+        if analysis == nil {
+            let window = window("Disk Analysis", DiskView(store: store))
+            window.styleMask.formUnion([.resizable, .miniaturizable])
+            window.setContentSize(NSSize(width: 900, height: 680))
+            window.center()
+            analysis = window
+        }
+        if let analysis { show(analysis) }
+    }
+
     private func window(_ title: String, _ view: some View) -> NSWindow {
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = title
@@ -143,7 +155,10 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
 
     /// Drops the views, like the panel's.
     func windowWillClose(_ notification: Notification) {
-        if notification.object as? NSWindow === settings { settings = nil } else {
+        switch notification.object as? NSWindow {
+        case settings: settings = nil
+        case analysis: analysis = nil
+        default:
             dashboard = nil
             store.isDashboardOpen = false
         }
@@ -172,7 +187,8 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         popover.delegate = self
         let panel = NSHostingController(rootView: PanelView(
             store: store, machine: machine,
-            openDashboard: { [weak self] in self?.showDashboard() }, openSettings: { [weak self] in self?.showSettings() }))
+            openDashboard: { [weak self] in self?.showDashboard() }, openSettings: { [weak self] in self?.showSettings() },
+            openAnalysis: { [weak self] in self?.showAnalysis() }))
         panel.sizingOptions = .preferredContentSize
         popover.contentViewController = panel
         // Without a size up front the panel opens empty, then grows upwards off the screen.

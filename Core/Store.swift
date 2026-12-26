@@ -10,7 +10,7 @@ public struct HistoryPoint: Sendable, Equatable {
 }
 
 public enum PanelPage: String, CaseIterable, Sendable {
-    case system = "System", apps = "Apps", sensors = "Sensors", network = "Network"
+    case system = "System", apps = "Apps", sensors = "Sensors", network = "Network", disk = "Disk"
 }
 
 @MainActor @Observable
@@ -29,6 +29,12 @@ public final class Store {
     public private(set) var sensors: SensorReadings?
     /// Only since the Sensors page was opened, up to a minute.
     public private(set) var sensorHistory: [HistoryPoint] = []
+    /// Nil while the Disk page is closed or before its first reading.
+    public private(set) var diskSpace: Reading<DiskSpace>?
+    /// Kept in memory until the app quits. Nil before the first analysis.
+    public private(set) var diskAnalysis: Reading<DiskAnalysis>?
+    /// Nil when no analysis is running.
+    public private(set) var diskProgress: DiskScan.Progress?
     public private(set) var charts = ChartHistory()
     /// Rpm, for the top of the fan's chart.
     public private(set) var fanMaximum: Double?
@@ -55,6 +61,7 @@ public final class Store {
     @ObservationIgnored private let publicIPReader = PublicIPReader()
     @ObservationIgnored private let usage = AppUsageReader()
     @ObservationIgnored private let sensorReader = SensorReader()
+    @ObservationIgnored private var diskScan: DiskScan?
     @ObservationIgnored private var lastClocks: (awake: SuspendingClock.Instant, all: ContinuousClock.Instant)?
     @ObservationIgnored private var lastMinute: ContinuousClock.Instant?
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -112,7 +119,7 @@ public final class Store {
         noticeTimers = noticeTimers.filter { wanted.contains($0.key) }
         for notice in Notice.allCases where wanted.contains(notice) {
             let isProblem: Bool?
-            var wait = Duration.zero, chip: Double?
+            var wait = Duration.zero, chip: Double?, freeDisk: UInt64?
             switch notice {
             case .temperature:
                 // Every 10 s is enough for a minute's wait, and keeps it cheap.
@@ -126,23 +133,26 @@ public final class Store {
             case .cpu:
                 isProblem = snapshot.cpu.value.map { $0.total > 0.9 }
                 wait = .seconds(60 * preferences.busyMinutes)
+            case .disk:
+                freeDisk = try? DiskSpace.read().free
+                isProblem = freeDisk.map { $0 < UInt64(preferences.diskLimit) * 1_000_000_000 }
             }
             if noticeTimers[notice, default: NoticeTimer()].isDue(isProblem, after: wait, at: .now) {
-                Task { [chip] in await send(notice, chip: chip) }
+                Task { [chip, freeDisk] in await send(notice, chip: chip, freeDisk: freeDisk) }
             }
         }
     }
 
-    private func send(_ notice: Notice, chip: Double?) async {
+    private func send(_ notice: Notice, chip: Double?, freeDisk: UInt64?) async {
         var app: AppUsage?
-        if notice != .memory {
+        if notice != .memory, notice != .disk {
             // A reader of its own: sharing one would disturb the Apps page.
             let usage = AppUsageReader()
             _ = await usage.read()
             try? await Task.sleep(for: .seconds(2))
             app = await usage.read().value.flatMap(Calculator.busiest)
         }
-        onNotice?(DueNotice(notice: notice, chip: chip, busiestApp: app))
+        onNotice?(DueNotice(notice: notice, chip: chip, busiestApp: app, freeDisk: freeDisk))
     }
 
     private func readMenuBarSensors() async -> SensorReadings? {
@@ -155,7 +165,7 @@ public final class Store {
     /// These readings cost more, and one asks a website, so only the page on screen gets them. Nil closes the panel.
     public func open(_ page: PanelPage?) {
         pageTasks.forEach { $0.cancel() }
-        (networkDetails, topApps, publicIP, apps, sensors) = (nil, nil, nil, nil, nil)
+        (networkDetails, topApps, publicIP, apps, sensors, diskSpace) = (nil, nil, nil, nil, nil, nil)
         sensorHistory = []
         pageTasks = switch page {
         case nil, .system: []
@@ -168,8 +178,30 @@ public final class Store {
             if !Task.isCancelled { store.record(sensors, at: .now) }
         }]
         case .network: networkTasks
+        case .disk: [repeating { store in store.diskSpace = Reading { () throws(ReadError) in try DiskSpace.read() } }]
         }
     }
+
+    /// Goes on when the panel closes, since macOS may close it to ask for access.
+    public func analyseDisk() {
+        guard diskScan == nil else { return }
+        let scan = DiskScan()
+        diskScan = scan
+        diskProgress = scan.progress
+        let updates = Task {
+            while !Task.isCancelled {
+                diskProgress = scan.progress
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+        Task {
+            if let result = await scan.run() { diskAnalysis = result }
+            updates.cancel()
+            (diskScan, diskProgress) = (nil, nil)
+        }
+    }
+
+    public func stopAnalysis() { diskScan?.cancel() }
 
     // Separate tasks: a slow lookup or a stuck tool must not hold up the others.
     private var networkTasks: [Task<Void, Never>] {

@@ -147,6 +147,11 @@ private struct AlertSettings: View {
                         ForEach(Preferences.busyChoices, id: \.self) { Text("\($0) min").accessibilityLabel("\($0) minutes") }
                     }
                 }
+                row(.disk, "Disk almost full", "When less than this is free", icon: "internaldrive", tile: Palette.indigo.light) {
+                    Picker("Free space", selection: $preferences.diskLimit) {
+                        ForEach(Preferences.diskChoices, id: \.self) { Text("\($0) GB") }
+                    }
+                }
             } footer: {
                 Text("Each alert comes once, then waits until the problem has passed.")
                     .font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)

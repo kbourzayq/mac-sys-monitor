@@ -26,6 +26,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: local.macsysmonitor.app
         ENABLE_HARDENED_RUNTIME: YES
         INFOPLIST_KEY_LSUIElement: YES
+        # Shown when macOS asks the user for access during a disk analysis.
+        INFOPLIST_KEY_NSDesktopFolderUsageDescription: To measure how much space your files take. Nothing is changed or sent.
+        INFOPLIST_KEY_NSDocumentsFolderUsageDescription: To measure how much space your files take. Nothing is changed or sent.
+        INFOPLIST_KEY_NSDownloadsFolderUsageDescription: To measure how much space your files take. Nothing is changed or sent.
     dependencies:
       - target: MonitorCore
         embed: false

@@ -5,7 +5,7 @@ enum Palette {
     typealias Hue = (light: Int, dark: Int)
     static let blue: Hue = (0x2563D9, 0x5B93F5), teal: Hue = (0x008A7C, 0x12A594), indigo: Hue = (0x5B4BD6, 0x8E83FF)
     static let red: Hue = (0xC93A3A, 0xFF6B62), cyan: Hue = (0x0A7FA3, 0x3CC4E8), yellow: Hue = (0x9A6A00, 0xF2C230)
-    static let green: Hue = (0x2E8B45, 0x55C870)
+    static let green: Hue = (0x2E8B45, 0x55C870), orange: Hue = (0xC2570C, 0xD9622B)
 
     static let background = color(0xFFFFFF, 0x1E1F22)
     static let ink = color(0x1B1D1C, 0xECEEED)
@@ -15,7 +15,7 @@ enum Palette {
     static let track = ink.opacity(0.1)
     static let cpu = color(blue)
     static let app = color(teal)
-    static let wired = color(0xC2570C, 0xD9622B)
+    static let wired = color(orange)
     static let compressed = color(0x7A4FD0, 0x8B6CF0)
     static let cached = ink.opacity(0.4)
     static let warning = color(0x8F4700, 0xFFB35C)
@@ -29,13 +29,14 @@ enum Palette {
     }
 }
 
-let contentWidth: CGFloat = 280
+let contentWidth: CGFloat = 312
 
 struct PanelView: View {
     let store: Store
     let machine: Machine
     let openDashboard: () -> Void
     let openSettings: () -> Void
+    let openAnalysis: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var page = PanelPage.system
 
@@ -54,6 +55,7 @@ struct PanelView: View {
             case .apps: AppsPage(store: store)
             case .sensors: SensorsPage(store: store, machine: machine)
             case .network: NetworkPage(store: store)
+            case .disk: DiskPage(store: store, openAnalysis: openAnalysis)
             }
         }
         .onChange(of: page) { store.open(page) }
@@ -81,6 +83,7 @@ private extension PanelPage {
         case .apps: ("square.stack.3d.up", Palette.teal)
         case .sensors: ("thermometer.medium", Palette.red)
         case .network: ("network", Palette.indigo)
+        case .disk: ("internaldrive", Palette.orange)
         }
     }
 }

@@ -1,6 +1,6 @@
 /// The alerts that can be sent as notifications. All are off until turned on in Settings.
 public enum Notice: String, Codable, CaseIterable, Sendable {
-    case temperature, overheating, memory, cpu
+    case temperature, overheating, memory, cpu, disk
 }
 
 /// Says when an alert is due: once, then not again before the problem has been gone for a minute.
@@ -30,6 +30,8 @@ public struct DueNotice: Sendable {
     public let chip: Double?
     /// Nil when it couldn't be measured, or when no app stands out.
     public let busiestApp: AppUsage?
+    /// Only for the disk alert.
+    public var freeDisk: UInt64?
 
     public func text(_ preferences: Preferences, appName: String?) -> (title: String, body: String) {
         func degrees(_ celsius: Double) -> String { Format.degreesWithUnit(celsius, inFahrenheit: preferences.usesFahrenheit) }
@@ -39,6 +41,7 @@ public struct DueNotice: Sendable {
         case .overheating: ("Your Mac is too hot", "macOS is slowing it down to cool it.")
         case .memory: ("Memory is running low", "Closing apps you don't need can help.")
         case .cpu: ("The CPU has been busy for \(minutes == 1 ? "a minute" : "\(minutes) minutes")", "It has stayed above 90%.")
+        case .disk: ("Your disk is almost full", "\(freeDisk.map { Format.diskSize($0) } ?? "—") left. The Disk page shows what fills it.")
         }
         return (title, appName.map { "\(body) Busiest app: \($0)." } ?? body)
     }

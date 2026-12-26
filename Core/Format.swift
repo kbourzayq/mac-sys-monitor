@@ -15,6 +15,26 @@ public enum Format {
         return "\(decimal(megabytes / 1024, places: 1)) GB"
     }
 
+    public static func ago(_ seconds: Double) -> String {
+        switch seconds {
+        case ..<60: "just now"
+        case ..<3_600: "\(Int(seconds / 60)) min ago"
+        case ..<86_400: "\(Int(seconds / 3_600)) h ago"
+        default: "\(Int(seconds / 86_400)) d ago"
+        }
+    }
+
+    /// Decimal units, like disk sizes in Finder.
+    public static func diskSize(_ bytes: UInt64, places: Int = 1) -> String {
+        switch Double(bytes) {
+        case 0: "0 MB"
+        case ..<1e6: "<1 MB"
+        case ..<999.5e6: "\(decimal(Double(bytes) / 1e6, places: 0)) MB"
+        case ..<999.5e9: "\(decimal(Double(bytes) / 1e9, places: places)) GB"
+        default: "\(decimal(Double(bytes) / 1e12, places: 1)) TB"
+        }
+    }
+
     /// Decimal units, like network speeds elsewhere: 1 KB is 1,000 bytes.
     public static func speed(_ bytesPerSecond: Double, inBits: Bool = false) -> (number: String, unit: String) {
         if inBits {

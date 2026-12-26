@@ -45,6 +45,8 @@ import Testing
         #expect(hot.text(preferences, appName: nil).title == "The chip is at 207 °F")
         preferences.busyMinutes = 1
         #expect(DueNotice(notice: .cpu, chip: nil, busiestApp: nil).text(preferences, appName: nil).title == "The CPU has been busy for a minute")
+        #expect(DueNotice(notice: .disk, chip: nil, busiestApp: nil, freeDisk: 9_000_000_000).text(preferences, appName: nil).body
+            == "\(Format.decimal(9, places: 1)) GB left. The Disk page shows what fills it.")
     }
 
     @Test func blamesOnlyAnAppThatStandsOut() {

@@ -23,10 +23,13 @@ public struct Preferences: Codable, Equatable, Sendable {
     /// Celsius.
     public var temperatureLimit = 95
     public var busyMinutes = 5
+    /// Free space, in GB.
+    public var diskLimit = 25
 
     public static let refreshChoices = [1, 2, 5]
     public static let temperatureChoices = [90, 95, 100]
     public static let busyChoices = [1, 5, 10]
+    public static let diskChoices = [10, 25, 50]
     static let key = "preferences"
 
     public init() {}
@@ -50,10 +53,12 @@ public struct Preferences: Codable, Equatable, Sendable {
         read(.notices, &notices)
         read(.temperatureLimit, &temperatureLimit)
         read(.busyMinutes, &busyMinutes)
+        read(.diskLimit, &diskLimit)
         if menuBar.isEmpty { menuBar = Preferences().menuBar }
         if !Self.refreshChoices.contains(refresh) { refresh = Preferences().refresh }
         if !Self.temperatureChoices.contains(temperatureLimit) { temperatureLimit = Preferences().temperatureLimit }
         if !Self.busyChoices.contains(busyMinutes) { busyMinutes = Preferences().busyMinutes }
+        if !Self.diskChoices.contains(diskLimit) { diskLimit = Preferences().diskLimit }
     }
 
     static func load(from defaults: UserDefaults) -> Preferences {

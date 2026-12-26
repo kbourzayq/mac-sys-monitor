@@ -50,11 +50,33 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Live power of the whole Mac and of the chip
 - [ ] Left out for now: CPU and Neural Engine power on their own (needs a one-time admin setup)
 
+## Version 8: Disk
+- [ ] How full the disk is, and what fills it
+- [ ] Deep analysis, only when asked: biggest folders and files, old files, duplicates
+- [ ] Says what it could not read
+- [ ] Alert when the disk is almost full (off by default)
+
+## Version 9: Disk cleanup
+- [ ] A list with sizes to choose from: caches, old build folders and other things that can be rebuilt
+- [ ] Nothing is removed without a confirmation, and everything goes to the Trash
+- [ ] Your own files are shown, but never ticked in advance
+
+## Version 10: Explanations
+- [ ] "What happened?": click a spike in the Dashboard to see which apps caused it
+- [ ] "Why is my Mac slow?": one button, one plain answer
+
+## Version 11: Battery
+- [ ] Health, charge cycles and charging power
+- [ ] Which apps drain it
+
 ## In every version
 - [ ] Missing readings show "—" with the reason, never a fake number
 - [ ] Private: history stays in memory, and the only outside request is the public IP lookup
 - [ ] Light on CPU and memory
 - [ ] Works with VoiceOver
 
-## Ideas: what makes it ours
-- [ ] To decide together
+## Ideas for later
+- [ ] Warn when an app's memory keeps growing for hours
+- [ ] Developer page: programs using ports, forgotten dev servers
+- [ ] Quit an app from the Apps page
+- [ ] Menu bar icon whose energy cells show the real readings
