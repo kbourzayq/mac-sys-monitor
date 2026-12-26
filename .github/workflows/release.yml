@@ -40,12 +40,9 @@ jobs:
 
       - name: Temporary look at nettop
         run: |
-          set +e
-          for i in 1 2; do
-            /usr/bin/time -p /usr/bin/nettop -L 1 -n -x -J bytes_in,bytes_out >out.txt 2>err.txt </dev/null; echo "exit $?"
-            cat err.txt; wc -l out.txt; head -12 out.txt
-            echo "unusual lines:"; tail -n +2 out.txt | grep -vE '^(tcp[46]|udp[46]) .*<->.*,[0-9]*,[0-9]*,$' | grep -vE '\.[0-9]+,[0-9]*,[0-9]*,$' | head
-          done
+          /usr/bin/nettop -L 1 -n -x -J bytes_in,bytes_out </dev/null >out.txt
+          echo "kinds:"; sed -nE 's/^([a-z]+[46]) .*<->.*/\1/p' out.txt | sort | uniq -c
+          echo "QUIC also listed as UDP:"; sed -nE 's/^quic([46] [^,]*),.*/\1/p' out.txt | sort -u | while read -r x; do grep -cF "udp$x" out.txt || true; done | sort | uniq -c
 
       - name: Install XcodeGen
         run: brew install xcodegen

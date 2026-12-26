@@ -17,6 +17,9 @@ extension Calculator {
                            up: Double(new.sent - old.sent) / seconds)
     }
 
+    /// How a connection's line starts in `nettop`. macOS 27.0 lists QUIC apart, macOS 27.3 as UDP.
+    static let connectionKinds: Set<Substring> = ["tcp4", "tcp6", "udp4", "udp6", "quic4", "quic6"]
+
     /// Nil when the output isn't in the expected format: half-understood numbers would be wrong ones.
     public static func parseNettop(_ output: String) -> [ConnectionCounters]? {
         let lines = output.split(separator: "\n")
@@ -31,7 +34,7 @@ extension Calculator {
             let name = fields.dropLast(3).joined(separator: ",")
             let counts = fields.dropLast().suffix(2).map { $0.isEmpty ? 0 : UInt64($0) }
             guard let received = counts[0], let sent = counts[1] else { return nil }
-            if ["tcp4 ", "tcp6 ", "udp4 ", "udp6 "].contains(where: name.hasPrefix), name.contains("<->") {
+            if connectionKinds.contains(name.prefix { $0 != " " }), name.contains("<->") {
                 guard let process else { return nil }
                 let key = "\(process.pid) \(name)"
                 if let existing = index[key] {

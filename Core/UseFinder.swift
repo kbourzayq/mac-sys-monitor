@@ -58,14 +58,14 @@ public enum UseFinder {
         var found: [(Int32, String)] = [], owner: Int32?
         for line in lines.split(separator: "\n") {
             let ends = line.prefix { $0 != "," }.split(separator: "<->")
-            guard ends.count == 2, let space = ends[0].firstIndex(of: " "), ["tcp4", "tcp6", "udp4", "udp6"].contains(ends[0][..<space]) else {
+            guard ends.count == 2, let space = ends[0].firstIndex(of: " "), Calculator.connectionKinds.contains(ends[0][..<space]) else {
                 // The name can hold dots and commas, so the number is what follows the last dot.
                 owner = line.lastIndex(of: ".").flatMap { Int32(line[$0...].dropFirst().prefix { $0.isNumber }) }
                 continue
             }
             let isIPv6 = ends[0][..<space].hasSuffix("6"), local = end(ends[0][space...].dropFirst(), isIPv6), remote = end(ends[1], isIPv6)
             guard let owner, local.port == String(port) else { continue }
-            let kind = ends[0].prefix(3).uppercased()
+            let kind = ends[0][..<space].dropLast().uppercased()
             let how = remote.port == nil ? "Waits on \(local.text) (\(kind))" : "Connected from \(local.text) to \(remote.text) (\(kind))"
             // The same for IPv4 and IPv6, or on two networks, is one line.
             if !found.contains(where: { $0 == (owner, how) }) { found.append((owner, how)) }

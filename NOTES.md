@@ -254,6 +254,7 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 ## nettop (per-app traffic)
 - Run once per sample (~10 ms). Streaming mode uses ~140 % of a core.
 - Format: header `,bytes_in,bytes_out,`; a process line `name.pid,in,out,`; then its connections `tcp4 a:1<->b:2,in,out,`.
+- QUIC connections: macOS 27.0.1 writes `quic4`, macOS 27.3 writes `udp4` or `udp6`. Both the traffic reader and the port finder must know every kind.
 - Names can contain dots and spaces: the pid follows the **last** dot. Parse numbers from the right. Empty counts are listening sockets. Add up duplicate endpoints.
 - Track growth per connection, not per process: process totals drop when a connection closes. A new connection counts in full.
 - If the format is unexpected, reject all of it.
