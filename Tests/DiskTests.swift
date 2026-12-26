@@ -2,34 +2,37 @@ import Foundation
 import Testing
 @testable import MonitorCore
 
+/// A small disk of its own. Paths inside it look like the real ones: "/Users/me/…".
+final class TestDisk {
+    let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path + "/msm-\(UUID())"
+    deinit { try? FileManager.default.removeItem(atPath: root) }
+
+    func add(_ path: String, _ data: Data, changed: Int? = nil) throws {
+        let url = URL(fileURLWithPath: root + path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url)
+        guard let changed else { return }
+        var times = [timeval(tv_sec: changed, tv_usec: 0), timeval(tv_sec: changed, tv_usec: 0)]
+        #expect(utimes(url.path, &times) == 0)
+    }
+}
+
+func noise(_ bytes: Int) -> Data { Data((0..<bytes).map { _ in UInt8.random(in: 0...255) }) }
+
 @Suite struct DiskTests {
-    /// A small disk of its own. Paths inside it look like the real ones: "/Users/me/…".
-    private final class Disk {
-        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path + "/msm-\(UUID())"
-        deinit { try? FileManager.default.removeItem(atPath: root) }
-
-        func add(_ path: String, _ data: Data) throws {
-            let url = URL(fileURLWithPath: root + path)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url)
-        }
-
-        func scan() async throws -> DiskAnalysis {
-            try #require(await DiskScan(root: root, home: "/Users/me", limits: .init(listed: 50_000, old: 50_000, duplicate: 50_000)).run()?.value)
-        }
+    private func scan(_ disk: TestDisk) async throws -> DiskAnalysis {
+        try #require(await DiskScan(root: disk.root, home: "/Users/me", limits: .init(listed: 50_000, old: 50_000, duplicate: 50_000)).run()?.value)
     }
 
-    private func noise(_ bytes: Int) -> Data { Data((0..<bytes).map { _ in UInt8.random(in: 0...255) }) }
-
     @Test func addsUpFoldersAndSortsThem() async throws {
-        let disk = Disk()
+        let disk = TestDisk()
         try disk.add("/Applications/Tool.app/Contents/big", noise(200_000))
         try disk.add("/Users/me/Movies/film", noise(400_000))
         try disk.add("/Users/me/Movies/note", noise(100))
         try disk.add("/Users/me/Projects/web/node_modules/lib", noise(100_000))
         try disk.add("/Users/me/Library/Caches/cache", noise(150_000))
         try disk.add("/Users/me/.tool/data", noise(80_000))
-        let analysis = try await disk.scan()
+        let analysis = try await scan(disk)
         let home = try #require(analysis.root.child(["Users", "me"]))
         #expect(home.children.map(\.name) == ["Movies", "Library", "Projects", ".tool"])
         let movies = try #require(home.child(["Movies"]))
@@ -44,7 +47,7 @@ import Testing
     }
 
     @Test func findsOnlyCopiesThatTakeSpace() async throws {
-        let disk = Disk(), data = noise(100_000)
+        let disk = TestDisk(), data = noise(100_000)
         var almost = data
         almost[99_999] ^= 1
         try disk.add("/Users/me/a", data)
@@ -54,22 +57,22 @@ import Testing
         try disk.add("/Users/me/original", shared)
         #expect(clonefile(disk.root + "/Users/me/original", disk.root + "/Users/me/clone", 0) == 0)
         try FileManager.default.linkItem(atPath: disk.root + "/Users/me/almost", toPath: disk.root + "/Users/me/link")
-        let duplicates = try await disk.scan().duplicates
+        let duplicates = try await scan(disk).duplicates
         #expect(duplicates.map(\.paths) == [["/Users/me/a", "/Users/me/b"]])
         #expect((100_000..<120_000).contains(duplicates.first?.savings ?? 0))
     }
 
     @Test func oldMeansNeitherOpenedNorChanged() async throws {
-        let disk = Disk(), longAgo = Int(Date.now.timeIntervalSince1970) - 2 * 365 * 86_400, now = Int(Date.now.timeIntervalSince1970)
+        let disk = TestDisk(), longAgo = Int(Date.now.timeIntervalSince1970) - 2 * 365 * 86_400, now = Int(Date.now.timeIntervalSince1970)
         for (name, opened) in [("old", longAgo), ("opened", now)] {
             try disk.add("/Users/me/\(name)", noise(100_000))
             var times = [timeval(tv_sec: opened, tv_usec: 0), timeval(tv_sec: longAgo, tv_usec: 0)]
             #expect(utimes(disk.root + "/Users/me/\(name)", &times) == 0)
         }
-        #expect(try await disk.scan().oldFiles.map(\.path) == ["/Users/me/old"])
+        #expect(try await scan(disk).oldFiles.map(\.path) == ["/Users/me/old"])
     }
 
-    @Test func canBeStoppedAndReportsAMissingDisk() async {
+    @Test func canBeStoppedAndReportsAMissingTestDisk() async {
         let stopped = DiskScan(root: "/Applications")
         stopped.cancel()
         #expect(await stopped.run() == nil)

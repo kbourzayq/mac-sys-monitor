@@ -2,7 +2,7 @@ import AppKit
 import MonitorCore
 import SwiftUI
 
-/// The analysis window. It only shows what was found: nothing here changes a file.
+/// The analysis window. Only its Clean up tab can move a file.
 struct DiskView: View {
     let store: Store
     @State private var page = Page.folders
@@ -10,7 +10,7 @@ struct DiskView: View {
     @State private var folder: [String]?
 
     private enum Page: String, CaseIterable {
-        case folders = "Folders", large = "Large files", old = "Old files", duplicates = "Duplicates"
+        case folders = "Folders", large = "Large files", old = "Old files", duplicates = "Duplicates", cleanup = "Clean up"
 
         var icon: (name: String, hue: Palette.Hue) {
             switch self {
@@ -18,6 +18,7 @@ struct DiskView: View {
             case .large: ("doc", Palette.orange)
             case .old: ("clock", Palette.orange)
             case .duplicates: ("doc.on.doc", Palette.orange)
+            case .cleanup: ("sparkles", Palette.orange)
             }
         }
     }
@@ -27,7 +28,7 @@ struct DiskView: View {
             Segments(selection: $page, icon: \.icon, isOneLine: true)
             switch store.diskAnalysis {
             case .value(let analysis):
-                if analysis.blockedFolders > 0 { blocked(analysis) }
+                if analysis.blockedFolders > 0, page != .cleanup { blocked(analysis) }
                 switch page {
                 case .folders: folders(analysis)
                 case .large:
@@ -37,22 +38,25 @@ struct DiskView: View {
                     note("Over 100 MB, and neither opened nor changed for a year, as far as macOS knows.")
                     files(analysis.oldFiles, none: "No old files") { "Last used \(Self.month($0.lastUsed)), in \(analysis.place($0.path))" }
                 case .duplicates: duplicates(analysis)
+                case .cleanup: CleanupView(store: store, analysis: analysis)
                 }
             case .unavailable(let reason): empty(reason)
             case nil: empty("Not analysed yet")
             }
-            HStack {
-                Text("The app only looks. Nothing is changed or deleted.")
-                Spacer()
-                if store.diskProgress != nil {
-                    AnalysisProgress(store: store)
-                    Button("Stop", action: store.stopAnalysis)
-                } else {
-                    if let date = store.diskAnalysis?.value?.date { AnalysisAge(date: date) }
-                    Button("Analyse again", action: store.analyseDisk)
+            if page != .cleanup || store.diskAnalysis?.value == nil {
+                HStack {
+                    Text("Nothing is removed here. Use Clean up for that.")
+                    Spacer()
+                    if store.diskProgress != nil {
+                        AnalysisProgress(store: store)
+                        Button("Stop", action: store.stopAnalysis)
+                    } else {
+                        if let date = store.diskAnalysis?.value?.date { AnalysisAge(date: date) }
+                        Button("Analyse again", action: store.analyseDisk).disabled(store.isCleaning)
+                    }
                 }
+                .font(.system(size: 11)).foregroundStyle(Palette.dim)
             }
-            .font(.system(size: 11)).foregroundStyle(Palette.dim)
         }
         .padding(16)
         .frame(minWidth: 680, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
@@ -157,7 +161,7 @@ struct DiskView: View {
         ScrollView { LazyVStack(spacing: 0) { rows() } }.frame(maxHeight: .infinity)
     }
 
-    private static func month(_ date: Date) -> String {
+    static func month(_ date: Date) -> String {
         date.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "en")))
     }
 
@@ -210,7 +214,7 @@ private extension String {
     var lastComponent: String { split(separator: "/").last.map(String.init) ?? self }
 }
 
-private extension DiskAnalysis {
+extension DiskAnalysis {
     /// The folder a file is in, as seen from the home folder.
     func place(_ path: String) -> String {
         let folder = path.split(separator: "/").dropLast().map(String.init)

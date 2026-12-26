@@ -33,6 +33,13 @@ public final class Store {
     public private(set) var diskSpace: Reading<DiskSpace>?
     /// Kept in memory until the app quits. Nil before the first analysis.
     public private(set) var diskAnalysis: Reading<DiskAnalysis>?
+    /// What is left of the analysis' suggestions.
+    public private(set) var cleanup: [CleanupItem] = []
+    /// The last cleanup, until it is undone.
+    public private(set) var trashed: [TrashedItem] = []
+    /// What the last cleanup, or its undo, left where it was.
+    public private(set) var cleanupProblems: [CleanupProblem] = []
+    public private(set) var isCleaning = false
     /// Nil when no analysis is running.
     public private(set) var diskProgress: DiskScan.Progress?
     public private(set) var charts = ChartHistory()
@@ -184,7 +191,7 @@ public final class Store {
 
     /// Goes on when the panel closes, since macOS may close it to ask for access.
     public func analyseDisk() {
-        guard diskScan == nil else { return }
+        guard diskScan == nil, !isCleaning else { return }
         let scan = DiskScan()
         diskScan = scan
         diskProgress = scan.progress
@@ -195,13 +202,43 @@ public final class Store {
             }
         }
         Task {
-            if let result = await scan.run() { diskAnalysis = result }
+            if let result = await scan.run() { (diskAnalysis, cleanup) = (result, result.value?.cleanup ?? []) }
             updates.cancel()
             (diskScan, diskProgress) = (nil, nil)
         }
     }
 
     public func stopAnalysis() { diskScan?.cancel() }
+
+    /// Only after the user chose these and confirmed.
+    public func moveToTrash(_ ids: Set<String>, running: [RunningApp]) async {
+        guard !isCleaning, diskScan == nil else { return }
+        isCleaning = true
+        defer { isCleaning = false }
+        let items = cleanup.filter { ids.contains($0.id) }
+        // Off the main thread: moving a big folder can take a moment.
+        let results = await Task.detached {
+            items.map { item in (item, Reading { () throws(ReadError) in try Cleaner.trash(item, running: running) }) }
+        }.value
+        trashed = results.compactMap(\.1.value)
+        cleanupProblems = results.compactMap { item, result in result.reason.map { CleanupProblem(item: item, reason: $0) } }
+        let gone = Set(trashed.map(\.item.id))
+        cleanup.removeAll { gone.contains($0.id) }
+    }
+
+    public func undoCleanup() async {
+        guard !isCleaning, diskScan == nil else { return }
+        isCleaning = true
+        defer { isCleaning = false }
+        let items = trashed
+        let results = await Task.detached {
+            items.map { trashed in (trashed.item, Reading { () throws(ReadError) in try Cleaner.putBack(trashed) }) }
+        }.value
+        trashed = []
+        cleanupProblems = results.compactMap { item, result in result.reason.map { CleanupProblem(item: item, reason: $0) } }
+        let back = results.filter { $0.1.reason == nil }.map(\.0), known = Set(cleanup.map(\.id))
+        cleanup = (cleanup + back.filter { !known.contains($0.id) }).sorted { $0.bytes > $1.bytes }
+    }
 
     // Separate tasks: a slow lookup or a stuck tool must not hold up the others.
     private var networkTasks: [Task<Void, Never>] {

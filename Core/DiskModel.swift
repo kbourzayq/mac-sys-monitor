@@ -39,6 +39,7 @@ public struct DiskFile: Sendable, Equatable {
     public let bytes: UInt64
     /// Last opened or changed, as far as macOS knows.
     public let lastUsed: Date
+    let kind: DiskKind
 }
 
 /// Files with exactly the same content.
@@ -46,6 +47,10 @@ public struct DuplicateFiles: Sendable, Equatable {
     public let paths: [String]
     /// What keeping only one would free.
     public let savings: UInt64
+    /// The one to keep in a cleanup, and those that would each free `bytes`.
+    let kept: String
+    let extras: [String]
+    let bytes: UInt64
 }
 
 public struct DiskAnalysis: Sendable {
@@ -55,6 +60,8 @@ public struct DiskAnalysis: Sendable {
     public let kinds: [DiskKind: Reading<UInt64>]
     public let largeFiles, oldFiles: [DiskFile]
     public let duplicates: [DuplicateFiles]
+    /// What the user could move to the Trash, biggest first.
+    public let cleanup: [CleanupItem]
     /// Folders macOS keeps private until the user gives access.
     public let blockedFolders: Int
 }

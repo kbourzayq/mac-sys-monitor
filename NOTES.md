@@ -102,6 +102,17 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Duplicates: the user's own files over 1 MB, compared by length, then the first 64 KB, then everything (SHA-256). Copies made in Finder share their space (same clone id), so they aren't counted as savings.
 - Without a developer certificate the app's signature changes with every build, so macOS may ask for access again after an update.
 
+## Disk cleanup
+- `Cleaner` is the only code that moves files. It uses the Trash, never deletes and never overwrites. The app never empties the Trash.
+- Works without Full Disk Access: the app can't list `~/.Trash`, but it can move its own items back from the place `trashItem` returned.
+- What can be rebuilt is a fixed list of known places (`CleanupRules`), plus folders in `~/Library/Caches` named like an app identifier. Not Apple's, and not JetBrains' or Android Studio's, which keep local history there. Not `.npm/_npx` either: tools may be running from it.
+- `node_modules`, `.build` and `target` count only beside `package.json`, `Package.swift` or `Cargo.toml`, and only if nothing else in the project changed for 90 days. The project is the whole git repository, if there is one.
+- The user's own files are never suggested from inside a git repository. A file that has copies is only suggested as an extra copy, so the kept one is never on the list too.
+- Copies that share their space are not suggested: removing one frees nothing.
+- Checked again just before moving: the app is not open, the file is unchanged (inode, size, date), and the copy to keep is unchanged. A cache only has to be the same folder, since caches change all the time. Command-line tools can't be checked for being open.
+- Undo covers the last cleanup, until the app quits. After that, the Trash itself still has everything.
+- Sizes can be more than what is freed when files are shared, as pnpm does between projects.
+
 ## SMC (temperatures and fans, read-only)
 - Open `AppleSMC` with `IOServiceOpen` type 0, then `IOConnectCallStructMethod` selector 2, with an 80-byte struct for input and output.
 - Offsets: key 0, data size 28, data type 32, result 40, command 42, index 44, bytes 48 (max 32). Multi-byte fields are native little-endian, including the key's four-character code.
