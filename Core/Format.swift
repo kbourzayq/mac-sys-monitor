@@ -15,6 +15,11 @@ public enum Format {
         return "\(decimal(megabytes / 1024, places: 1)) GB"
     }
 
+    /// "5 h 10 min", from minutes.
+    public static func duration(_ minutes: Int) -> String {
+        minutes < 60 ? "\(minutes) min" : minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
+    }
+
     public static func ago(_ seconds: Double) -> String {
         switch seconds {
         case ..<60: "just now"

@@ -12,11 +12,11 @@ private let gigabyte: UInt64 = 1 << 30
     }
 
     @Test func namesAppsByTheirBundle() {
-        func named(_ path: String) -> String { AppNote.App(path: path, share: 0, memory: 0).name }
+        func named(_ path: String) -> String { AppNote.App(path: path, share: 0, memory: 0, watts: 0).name }
         #expect(named("/Applications/Visual Studio Code.app/Contents/MacOS/Electron") == "Visual Studio Code")
         #expect(named("/Applications/Xcode.app/Contents/Applications/Simulator.app/Contents/MacOS/Simulator") == "Simulator")
         #expect(named("/usr/bin/tool") == "tool")
-        #expect(AppNote.App(path: "/usr/bin/tool", share: 0, memory: 0).bundle == nil)
+        #expect(AppNote.App(path: "/usr/bin/tool", share: 0, memory: 0, watts: 0).bundle == nil)
     }
 
     @Test func aClickBesideASpikeFindsIt() {

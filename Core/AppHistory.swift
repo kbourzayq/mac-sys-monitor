@@ -8,6 +8,8 @@ public struct AppNote: Sendable, Equatable {
         /// Of the whole processor, from 0 to 1, unlike the Apps page where 1 is a core.
         public let share: Double
         public let memory: UInt64
+        /// Only what the processor used for it.
+        public let watts: Double
 
         /// "/Applications/Xcode.app", or nil for a program without a bundle.
         public var bundle: String? {
@@ -22,7 +24,22 @@ public struct AppNote: Sendable, Equatable {
     public let time: Date
     /// Use of the whole processor, measured apart from the apps. Nil when it couldn't be read.
     public let cpu: Double?
+    /// The whole Mac, at the end of the 30 seconds. Nil when it couldn't be read.
+    public let macWatts: Double?
     public let apps: [App]
+}
+
+/// Averages of the last hour.
+public struct EnergyUse: Sendable, Equatable {
+    public struct Row: Sendable, Equatable {
+        public let app: AppNote.App
+        public let watts: Double
+    }
+
+    public let rows: [Row]
+    /// The rest of the Mac: the screen, the GPU, macOS and smaller apps.
+    public let others: Reading<Double>
+    public let minutes: Int
 }
 
 /// What the Dashboard says about one moment.
@@ -57,14 +74,17 @@ public struct AppHistory: Sendable {
 
     static func worthNoting(_ apps: [AppUsage]) -> [AppUsage] {
         let busiest = Calculator.top(apps, by: \.cpu, count: 3).filter { $0.cpu >= 0.01 }
-        return busiest + apps.filter { app in app.memory >= smallest && !busiest.contains { $0.pid == app.pid } }
+        let hungriest = Calculator.top(apps, by: \.watts, count: 5).filter { $0.watts >= 0.01 }
+        let chosen = Set((busiest + hungriest).map(\.pid))
+        return apps.filter { $0.memory >= smallest || chosen.contains($0.pid) }
     }
 
-    mutating func add(_ apps: [(path: String, usage: AppUsage)], cpu: Double?, cores: Int, at time: Date) {
+    mutating func add(_ apps: [(path: String, usage: AppUsage)], cpu: Double?, macWatts: Double? = nil, cores: Int, at time: Date) {
         // Also drops what lies in the future after the clock was set back.
         notes.removeAll { $0.time >= time || time.timeIntervalSince($0.time) > ChartRange.day.length }
-        notes.append(AppNote(time: time, cpu: cpu, apps: apps.map {
-            AppNote.App(path: paths.insert($0.path).memberAfterInsert, share: $0.usage.cpu / Double(cores), memory: $0.usage.memory)
+        notes.append(AppNote(time: time, cpu: cpu, macWatts: macWatts, apps: apps.map {
+            AppNote.App(path: paths.insert($0.path).memberAfterInsert, share: $0.usage.cpu / Double(cores), memory: $0.usage.memory,
+                        watts: $0.usage.watts)
         }))
     }
 
@@ -117,6 +137,20 @@ public struct AppHistory: Sendable {
             let growth = grown(app).flatMap { $0 >= 100 << 20 ? "  +\(Format.gigabytes($0))" : nil } ?? ""
             return .init(app: app, value: Format.gigabytes(app.memory) + growth)
         })
+    }
+
+    /// Nil before the first note.
+    func energy(until now: Date) -> EnergyUse? {
+        let hour = notes.filter { now.timeIntervalSince($0.time) <= 3600 }
+        guard let last = hour.last else { return nil }
+        var apps: [String: (app: AppNote.App, sum: Double)] = [:]
+        for app in hour.lazy.flatMap(\.apps) { apps[app.path] = (app, (apps[app.path]?.sum ?? 0) + app.watts) }
+        let rows = apps.values.map { EnergyUse.Row(app: $0.app, watts: $0.sum / Double(hour.count)) }
+            .filter { $0.watts >= 0.01 }.sorted { ($0.watts, $1.app.path) > ($1.watts, $0.app.path) }.prefix(3)
+        let mac = hour.compactMap(\.macWatts)
+        let others: Reading<Double> = mac.isEmpty ? .unavailable("This Mac doesn't report its whole power")
+            : .value(max(0, mac.reduce(0, +) / Double(mac.count) - rows.reduce(0) { $0 + $1.watts }))
+        return EnergyUse(rows: Array(rows), others: others, minutes: Int((last.time.timeIntervalSince(hour[0].time) + 30) / 60))
     }
 
     /// Whole minutes until now that an app has used at least this much.

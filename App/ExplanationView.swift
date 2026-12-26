@@ -24,7 +24,10 @@ struct ExplanationView: View {
             Text(moment.explanation.headline).font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
             if !moment.explanation.rows.isEmpty {
                 VStack(spacing: 0) {
-                    ForEach(moment.explanation.rows.indices, id: \.self) { row(moment.explanation.rows[$0]) }
+                    ForEach(moment.explanation.rows.indices, id: \.self) { index in
+                        let row = moment.explanation.rows[index]
+                        NotedAppRow(app: row.app) { Text(row.value).fontWeight(.medium) }
+                    }
                 }
             }
             if let detail = moment.explanation.detail {
@@ -38,19 +41,26 @@ struct ExplanationView: View {
         .padding(14)
         .frame(width: 300, alignment: .leading)
     }
+}
 
-    private func row(_ row: Explanation.Row) -> some View {
+/// Nil stands for all that macOS doesn't show per app.
+struct NotedAppRow<Value: View>: View {
+    let app: AppNote.App?
+    var others = "macOS and others"
+    @ViewBuilder let value: Value
+
+    var body: some View {
         HStack(spacing: 8) {
-            if let bundle = row.app?.bundle, FileManager.default.fileExists(atPath: bundle) {
+            if let bundle = app?.bundle, FileManager.default.fileExists(atPath: bundle) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: bundle)).resizable().frame(width: 18, height: 18).accessibilityHidden(true)
             } else {
-                RowIcon(name: row.app == nil ? "laptopcomputer" : "gearshape", color: Palette.dim)
+                RowIcon(name: app == nil ? "laptopcomputer" : "gearshape", color: Palette.dim)
             }
-            Text(row.app?.name ?? "macOS and others").lineLimit(1)
+            Text(app?.name ?? others).lineLimit(1)
             Spacer()
-            Text(row.value).fontWeight(.medium)
+            value
         }
-        .foregroundStyle(row.app == nil ? Palette.dim : Palette.ink)
+        .foregroundStyle(app == nil ? Palette.dim : Palette.ink)
         .frame(height: 24)
         .accessibilityElement(children: .combine)
     }

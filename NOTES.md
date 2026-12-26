@@ -134,6 +134,15 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Not explained: GPU use per app (macOS doesn't give it) and network per app (`nettop` every 30 s would add 0.06 %).
 - "Why is my Mac slow?" takes 3 s of fresh readings. Order: heat, memory pressure, processor from 70 %, disk under the alert's limit. An app is named only if it uses at least a third of what is in use. It says all is well only if all four could be read.
 
+## Battery
+- `AppleSmartBattery` in the IO registry, no admin rights, 0.3 ms. The battery updates it about once a minute. It also holds the serial number, which we never read out.
+- Charge is `CurrentCapacity` ÷ `MaxCapacity` (percent on Apple silicon), full capacity in mAh is `AppleRawMaxCapacity`. Some keys sit in `BatteryData` instead of the top level: look in both.
+- `TimeRemaining` 65535 means macOS is still working it out. `Amperage` can come as a huge unsigned number when negative: read it as Int64. Charging watts are `Voltage` × `Amperage`.
+- Rated cycles: `DesignCycleCount9C` says 1,000, while IOPS' `DesignCycleCount` says 300. We use the first, which is what Apple publishes.
+- Condition and maximum capacity come from `system_profiler -xml SPPowerDataType` (50 ms, once per page opening), so they match System Settings. "Good" is shown as "Normal", anything else as "Service recommended".
+- Energy per app is `ri_energy_nj`, the processor's part only: under 1 W of the 8 to 13 W the whole Mac used (`PSTR`). The rest is shown as its own line. Averages come from the 30-second notes; `PSTR` is read once per note.
+- Checked only on a full battery with a charger. Discharging and charging were tested with made-up values.
+
 ## SMC (temperatures and fans, read-only)
 - Open `AppleSMC` with `IOServiceOpen` type 0, then `IOConnectCallStructMethod` selector 2, with an 80-byte struct for input and output.
 - Offsets: key 0, data size 28, data type 32, result 40, command 42, index 44, bytes 48 (max 32). Multi-byte fields are native little-endian, including the key's four-character code.

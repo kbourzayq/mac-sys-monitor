@@ -107,6 +107,7 @@ public struct SystemReader: SystemReading {
 public struct Machine: Sendable {
     public let chip: Reading<String>
     public let coreGroups: [CoreGroup]
+    public let hasBattery = BatteryReader.hasBattery
 
     public init() {
         chip = Self.string("machdep.cpu.brand_string").map { .value($0) }

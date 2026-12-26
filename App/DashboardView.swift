@@ -371,6 +371,7 @@ private struct Diagnostics: View {
             Item(id: "App traffic", icon: "square.stack.3d.up", hue: Palette.indigo, source: "nettop, a macOS tool", now: whileOpen(.network)),
             Item(id: "App CPU, memory", icon: "square.stack.3d.up", hue: Palette.blue, source: "macOS process counters", now: .value("Noted every 30 seconds")),
             Item(id: "Disk space", icon: "internaldrive", hue: Palette.orange, source: "macOS file system", now: whileOpen(.disk)),
+            Item(id: "Battery", icon: "battery.75percent", hue: Palette.green, source: "macOS battery service (AppleSmartBattery)", now: whileOpen(.battery)),
             Item(id: "Time since start", icon: "clock", hue: Palette.green, source: "macOS start time", now: now(snapshot?.uptime, Format.uptime)),
         ]
     }

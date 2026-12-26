@@ -10,7 +10,7 @@ public struct HistoryPoint: Sendable, Equatable {
 }
 
 public enum PanelPage: String, CaseIterable, Sendable {
-    case system = "System", apps = "Apps", sensors = "Sensors", network = "Network", disk = "Disk"
+    case system = "System", apps = "Apps", sensors = "Sensors", network = "Network", disk = "Disk", battery = "Battery"
 }
 
 @MainActor @Observable
@@ -31,6 +31,11 @@ public final class Store {
     public private(set) var sensorHistory: [HistoryPoint] = []
     /// Nil while the Disk page is closed or before its first reading.
     public private(set) var diskSpace: Reading<DiskSpace>?
+    /// Nil while the Battery page is closed or before their first reading, like the next three.
+    public private(set) var battery: Reading<Battery>?
+    public private(set) var batteryHealth: Reading<BatteryHealth>?
+    public private(set) var macPower: Reading<Double>?
+    public private(set) var energyUse: EnergyUse?
     /// Kept in memory until the app quits. Nil before the first analysis.
     public private(set) var diskAnalysis: Reading<DiskAnalysis>?
     /// What is left of the analysis' suggestions.
@@ -92,6 +97,7 @@ public final class Store {
     @ObservationIgnored private let publicIPReader = PublicIPReader()
     @ObservationIgnored private let usage = AppUsageReader()
     @ObservationIgnored private let sensorReader = SensorReader()
+    @ObservationIgnored private let batteryReader = BatteryReader()
     @ObservationIgnored private var diskScan: DiskScan?
     @ObservationIgnored private var lastClocks: (awake: SuspendingClock.Instant, all: ContinuousClock.Instant)?
     @ObservationIgnored private var lastMinute: ContinuousClock.Instant?
@@ -156,7 +162,7 @@ public final class Store {
         // The first one has nothing to compare with, nor has the one after a sleep.
         guard let apps = await noteReader.read().value else { return }
         appHistory.add(AppHistory.worthNoting(apps).map { (AppOwner.path($0.pid) ?? $0.name, $0) }, cpu: cpu,
-                       cores: ProcessInfo.processInfo.activeProcessorCount, at: .now - (AppHistory.interval / .seconds(1)) / 2)
+                       macWatts: await sensorReader.macPower().value, cores: ProcessInfo.processInfo.activeProcessorCount, at: .now - (AppHistory.interval / .seconds(1)) / 2)
     }
 
     /// Looks at the next 3 seconds, so an old reading can't mislead.
@@ -229,6 +235,7 @@ public final class Store {
     public func open(_ page: PanelPage?) {
         pageTasks.forEach { $0.cancel() }
         (networkDetails, topApps, publicIP, apps, sensors, diskSpace) = (nil, nil, nil, nil, nil, nil)
+        (battery, batteryHealth, macPower, energyUse) = (nil, nil, nil, nil)
         sensorHistory = []
         slowTask?.cancel()
         (slowAnswer, isFindingSlowness) = (nil, false)
@@ -243,6 +250,17 @@ public final class Store {
             if !Task.isCancelled { store.record(sensors, at: .now) }
         }]
         case .network: networkTasks
+        case .battery: [
+            repeating { store in
+                let (battery, power) = await (store.batteryReader.read(), store.sensorReader.macPower())
+                if !Task.isCancelled { (store.battery, store.macPower, store.energyUse) = (battery, power, store.appHistory.energy(until: .now)) }
+            },
+            // Once is enough: it changes over months.
+            Task {
+                let health = await batteryReader.health()
+                if !Task.isCancelled { batteryHealth = health }
+            },
+        ]
         case .disk: [repeating { store in store.diskSpace = Reading { () throws(ReadError) in try DiskSpace.read() } }]
         }
     }

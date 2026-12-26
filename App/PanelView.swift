@@ -29,7 +29,7 @@ enum Palette {
     }
 }
 
-let contentWidth: CGFloat = 312
+let contentWidth: CGFloat = 360
 
 struct PanelView: View {
     let store: Store
@@ -44,7 +44,7 @@ struct PanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
-                Segments(selection: $page, icon: \.icon)
+                Segments(selection: $page, icon: \.icon, items: PanelPage.allCases.filter { $0 != .battery || machine.hasBattery })
                 button("Dashboard", icon: "chart.xyaxis.line", action: openDashboard)
                 button("Settings", icon: "gearshape", action: openSettings)
             }
@@ -57,6 +57,7 @@ struct PanelView: View {
             case .sensors: SensorsPage(store: store, machine: machine)
             case .network: NetworkPage(store: store)
             case .disk: DiskPage(store: store, openAnalysis: openAnalysis)
+            case .battery: BatteryPage(store: store)
             }
         }
         .onChange(of: page) { store.open(page) }
@@ -85,6 +86,7 @@ private extension PanelPage {
         case .sensors: ("thermometer.medium", Palette.red)
         case .network: ("network", Palette.indigo)
         case .disk: ("internaldrive", Palette.orange)
+        case .battery: ("battery.75percent", Palette.green)
         }
     }
 }
@@ -95,11 +97,12 @@ struct Segments<Item: RawRepresentable<String> & CaseIterable & Hashable>: View 
     var icon: ((Item) -> (name: String, hue: Palette.Hue))?
     /// Puts the icon beside the text instead of above it.
     var isOneLine = false
+    var items = Array(Item.allCases)
 
     var body: some View {
         let layout = isOneLine ? AnyLayout(HStackLayout(spacing: 5)) : AnyLayout(VStackLayout(spacing: 2))
         HStack(spacing: 2) {
-            ForEach(Array(Item.allCases), id: \.self) { item in
+            ForEach(items, id: \.self) { item in
                 Button { selection = item } label: {
                     layout {
                         if let icon = icon?(item) {
@@ -336,7 +339,7 @@ struct Row<Value: View>: View {
     }
 }
 
-private struct StateText: View {
+struct StateText: View {
     let text: String
     let isWarning: Bool
 

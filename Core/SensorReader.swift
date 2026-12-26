@@ -23,12 +23,22 @@ public actor SensorReader {
         read(.chipAndGPU, fans: true, power: gpuPower(&minuteMeter))
     }
 
+    /// The whole Mac, in watts.
+    public func macPower() -> Reading<Double> {
+        if let reason = Reading({ () throws(ReadError) in try open() }).reason { return .unavailable(reason) }
+        return total("PSTR", of: "whole-Mac")
+    }
+
+    private func total(_ key: String, of what: String) -> Reading<Double> {
+        float(Self.code(key)).flatMap { Calculator.isPlausible(watts: $0) ? .value($0) : nil } ?? .unavailable("This Mac has no \(what) power sensor we can read")
+    }
+
     private static let skipped = "Not measured"
 
-    private func read(_ temperatures: Temperatures, fans wantsFans: Bool, power: Reading<Double>) -> SensorReadings {
+    private func read(_ temperatures: Temperatures, fans wantsFans: Bool, power gpuPower: Reading<Double>) -> SensorReadings {
         let opened = Reading { () throws(ReadError) in try open() }
         if let reason = opened.reason {
-            return SensorReadings(temperatures: .unavailable(reason), fans: .unavailable(reason), gpuPower: power,
+            return SensorReadings(temperatures: .unavailable(reason), fans: .unavailable(reason), gpuPower: gpuPower,
                                   chipPower: .unavailable(reason), macPower: .unavailable(reason))
         }
         let keys: [UInt32] = switch temperatures {
@@ -38,16 +48,13 @@ public actor SensorReader {
         case .none: []
         }
         // Only the Sensors page shows these, and only it asks for everything.
-        func total(_ key: String, of what: String) -> Reading<Double> {
-            guard temperatures == .all else { return .unavailable(Self.skipped) }
-            return float(Self.code(key)).flatMap { Calculator.isPlausible(watts: $0) ? .value($0) : nil } ?? .unavailable("This Mac has no \(what) power sensor we can read")
-        }
+        func power(_ key: String, of what: String) -> Reading<Double> { temperatures == .all ? total(key, of: what) : .unavailable(Self.skipped) }
         let sensors = keys.compactMap { key in
             float(key).flatMap { Calculator.isPlausible(celsius: $0) ? TemperatureSensor(code: Self.name(key), celsius: $0) : nil }
         }
         return SensorReadings(temperatures: sensors.isEmpty ? .unavailable("The temperature sensors did not answer") : .value(sensors),
-                              fans: wantsFans ? fans() : .unavailable(Self.skipped), gpuPower: power,
-                              chipPower: total("PHPC", of: "chip"), macPower: total("PSTR", of: "whole-Mac"))
+                              fans: wantsFans ? fans() : .unavailable(Self.skipped), gpuPower: gpuPower,
+                              chipPower: power("PHPC", of: "chip"), macPower: power("PSTR", of: "whole-Mac"))
     }
 
     private func keys(_ prefixes: [String]) -> [UInt32] {

@@ -72,8 +72,8 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] "Why is my Mac slow?": one button, one plain answer
 
 ## Version 12: Battery
-- [ ] Health, charge cycles and charging power
-- [ ] Which apps drain it
+- [x] Health, charge cycles and charging power
+- [x] Which apps drain it
 
 ## In every version
 - [ ] Missing readings show "—" with the reason, never a fake number

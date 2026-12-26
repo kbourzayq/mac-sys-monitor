@@ -18,7 +18,7 @@ final class NotchModel {
     /// Width of the camera area and height of the menu bar.
     fileprivate(set) var notch = CGSize.zero
 
-    static let openWidth: CGFloat = 376
+    static let openWidth = contentWidth + 64
     /// Seconds.
     static let slide = 0.35
     var restWidth: CGFloat { notch.width + 136 }
