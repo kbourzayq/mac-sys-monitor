@@ -32,7 +32,7 @@ struct ProcessDetailsView: View {
             case .files: files
             case .connections: connections
             case .activity:
-                ActivityView(name: watch.row.name, state: recorder.state, isYours: watch.row.uid == getuid(), hasEnded: watch.endedAt != nil,
+                ActivityView(name: watch.row.name, state: recorder.state, isHidden: watch.row.uid != getuid() && Admin.shared.state != .unlocked, hasEnded: watch.endedAt != nil,
                              record: { recording = UUID() }, cancel: { recording = nil })
             }
         }
@@ -189,7 +189,7 @@ struct ProcessDetailsView: View {
     @ViewBuilder private var files: some View {
         switch watch.details?.files {
         case nil: message("Reading…")
-        case .unavailable: message("macOS hides the open files of this process", "Only administrators can see them.")
+        case .unavailable: hidden("open files")
         case .value(let open) where open.files.isEmpty: message("No open files", Self.withoutPath(open.withoutPath))
         case .value(let open):
             list(open.files, id: \.path, foot: "Files open right now. Ones opened and closed in between are missed. \(Self.withoutPath(open.withoutPath))") {
@@ -207,7 +207,7 @@ struct ProcessDetailsView: View {
     @ViewBuilder private var connections: some View {
         switch watch.details?.connections {
         case nil: message("Reading…")
-        case .unavailable: message("macOS hides the connections of this process", "Only administrators can see them.")
+        case .unavailable: hidden("connections")
         case .value(let found) where found.isEmpty: message("No connections", "It isn’t using the network right now.")
         case .value(let found):
             list(found, id: \.self, foot: "Addresses only: looking up names would ask a server on the internet.") {
@@ -241,10 +241,19 @@ struct ProcessDetailsView: View {
         }
     }
 
-    private func message(_ title: String, _ text: String = "") -> some View {
+    @ViewBuilder private func hidden(_ what: String) -> some View {
+        if Admin.shared.state == .unlocked {
+            message("macOS did not give the \(what)", "Admin mode is on, but this process stays hidden.")
+        } else {
+            message("macOS hides the \(what) of this process", "Only administrators can see them.") { UnlockButton().padding(.top, 8) }
+        }
+    }
+
+    private func message(_ title: String, _ text: String = "", @ViewBuilder _ controls: () -> some View = { EmptyView() }) -> some View {
         VStack(spacing: 4) {
             Text(title).fontWeight(.semibold)
             Text(text).foregroundStyle(Palette.dim)
+            controls()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

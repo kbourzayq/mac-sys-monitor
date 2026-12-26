@@ -170,6 +170,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         if processes == nil {
             let window = window("Processes", ProcessesView(store: store, openDetails: { [weak self] in self?.showDetails($0) }))
             window.styleMask.formUnion([.resizable, .miniaturizable])
+            window.addTitlebarAccessoryViewController(AdminBar.accessory())
             window.setContentSize(NSSize(width: 1000, height: 640))
             window.center()
             processes = window
@@ -184,6 +185,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         let window = window(row.name, ProcessDetailsView(row, store: store, icon: ProcessIcons.shared.icon(row, in: rows),
                                                          openDetails: { [weak self] in self?.showDetails($0) }))
         window.styleMask.formUnion([.resizable, .miniaturizable])
+        window.addTitlebarAccessoryViewController(AdminBar.accessory())
         window.setContentSize(NSSize(width: 560, height: 500))
         // Beside the one it was opened from, not on top of it.
         if let front = NSApp.keyWindow { window.setFrameTopLeftPoint(NSPoint(x: front.frame.minX + 28, y: front.frame.maxY - 28)) }

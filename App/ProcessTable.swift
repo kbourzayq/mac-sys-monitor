@@ -156,7 +156,8 @@ struct ProcessTable: NSViewRepresentable {
             let quitBlock = ProcessControl.quitBlock(row), pauseBlock = ProcessControl.pauseBlock(row)
             func add(_ title: String, _ action: ProcessActions.Action, _ block: ProcessControl.Block?) {
                 let item = ActionItem(title) { [table] in table.actions.run(action, on: row, in: table.tree) }
-                item.isEnabled = block == nil
+                // Those that need admin rights offer to unlock.
+                item.isEnabled = block?.needsAdmin ?? true
                 menu.addItem(item)
             }
             menu.addItem(ActionItem("Details") { [table] in table.openDetails(row) })

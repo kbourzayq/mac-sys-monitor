@@ -61,6 +61,13 @@ enum AppOwner {
         return found > 0 ? found : helper
     }
 
+    static func allPids() -> [Int32] {
+        // Room for processes that start between the two calls.
+        var pids = [pid_t](repeating: 0, count: Int(max(0, proc_listallpids(nil, 0))) + 100)
+        let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        return Array(pids.prefix(Int(max(0, count))))
+    }
+
     static func path(_ pid: Int32) -> String? {
         var path = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let length = proc_pidpath(pid, &path, UInt32(path.count))

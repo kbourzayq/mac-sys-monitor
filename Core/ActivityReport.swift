@@ -143,7 +143,13 @@ public final class ActivityRecorder {
             state = .naming
         }
         defer { phase.cancel() }
-        let report = await Self.sample(row.pid)
+        let report: ActivityReport?
+        if row.uid == getuid() {
+            report = await Self.sample(row.pid)
+        } else {
+            let text: String? = await Admin.ask(.record(pid: row.pid), timeout: 100)
+            report = text.flatMap(ActivityReport.init)
+        }
         if Task.isCancelled {
             state = .ready
         } else if let report {

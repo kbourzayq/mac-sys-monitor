@@ -167,7 +167,7 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Cost, Release: about 2.4 % of one core with the page open (10 s). At rest just after launch 0.15 and 0.20 % (20 s each), 14 MB. Version 13 read 0.43 % and 54 MB after 12 hours of running: measure a long run again.
 - Checked with Node, `npm run` and Python. Not seen yet: Docker, tmux, tools that restart a server, the page in the notch.
 
-## Processes (Versions 16 to 19, and checks for Version 20)
+## Processes (Versions 16 to 20)
 - Without admin rights, `proc_pidinfo` and `proc_pid_rusage` answered for all 658 of the user's processes and none of the 345 others. Those give only path, parent and user (`proc_pidpath`, `PROC_PIDT_SHORTBSDINFO`).
 - `/bin/ps` runs as root, so it also gives CPU, memory and start time for the others: 11 ms for all. Its memory is `rss`, not the footprint we show elsewhere: never mix the two without saying so.
 - Cost of one read of 1,000 processes, in CPU time: 8 ms for our own calls, 40 ms with `ps` included.
@@ -211,7 +211,20 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - An item that runs `/bin/sh` or another tool of macOS has Apple's signature whatever it does, so don't show that as its signer.
 - Cost of the Startup view, Release, read again every 10 s: 1.8 % of one core, 2.9 % with Apple's 915 items (36 s each, both at once), 57 to 65 MB. At rest just after launch: 0.30 and 0.40 % (20 s each), 15 MB, so still above the limit.
 - Signature of a file that isn't running: 7 to 62 ms each, too slow for all of Apple's at once. One daemon's file can't be read by normal users.
-- Not tried: anything with admin rights. The app has no developer certificate, so test how a helper can be installed, and how it can recognise our app, first.
+- Admin rights, tried for Version 20 from a small app of its own, signed like ours (no certificate, Hardened Runtime), without giving a password:
+  - `AuthorizationExecuteWithPrivileges` is still in macOS, with its `security_authtrampoline`. Deprecated since 10.7, so look it up with `dlsym`. macOS asks for the password in its own window, then runs one program as root and hands us its input and output. Nothing gets installed.
+  - That pipe is private, so the helper needn't recognise our app, and it can end when the pipe closes: tried as a normal user, it did. 1,000 questions took 22 ms, and the helper 1.8 MB.
+  - `SMJobBless` and `SMAppService.daemon` install a helper that stays. The first needs a certificate; the second wasn't tried, as it would add a background item.
+  - Without a window allowed, asking for `system.privilege.admin` gives -60007 (a window is needed). macOS keeps a yes for 5 minutes, not shared between apps.
+  - Risk: the app belongs to the user, so another program of the user's could swap the helper before the password is given. Without a certificate this can be made harder, not ruled out.
+  - Hidden without admin rights: CPU counters, folder and files of all 346 processes of others, 339 of them in Apple's folders.
+  - With the password: the helper starts in 0.08 s as root (`geteuid`; `getuid` stays the user's until `setuid(0)`), and ends with its pipe. All 348 hidden processes gave figures, folder, files and connections, in 11 ms. `sample` works on Apple's own, `WindowServer` included. 9 can't be signalled, even by root: `launchd`, XProtect and others.
+  - `sh` drops root's rights when the user's are different, unless it gets `-p`. The helper starts through `env -i`, so nothing from the user's environment counts.
+  - Checking our own files needs `kSecCSCheckNestedCode` and `kSecCSStrictValidate`: without the second, bytes added to the helper passed.
+  - Never stop those with `_PanicOnCrash` in `/System/Library/LaunchDaemons`, such as `logd`: it could crash the Mac. A test compares our list with the Mac's. Apple's programs are also in `/Library/Apple`.
+  - A process that ended stays listed as a zombie until its parent takes note: `kill(pid, 0)` still finds it.
+  - Cost with the window open and unlocked: about 7 % of one core for the app and 0.4 % for the helper, which takes 9 MB (20 s).
+  - Test stopping only on processes started for it, never on macOS's own.
 
 ## SMC (temperatures and fans, read-only)
 - Open `AppleSMC` with `IOServiceOpen` type 0, then `IOConnectCallStructMethod` selector 2, with an 80-byte struct for input and output.

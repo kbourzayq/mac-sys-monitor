@@ -48,6 +48,8 @@ struct ProcessesView: View {
         .foregroundStyle(Palette.ink)
         .background(Palette.background)
         .task(id: looking) { if looking > 0 { await look() } }
+        // What was found before is no longer the whole answer.
+        .onChange(of: Admin.shared.state == .unlocked) { if case .found = found { looking += 1 } }
     }
 
     private func controls(_ rows: [ProcessRow]) -> some View {
@@ -67,7 +69,12 @@ struct ProcessesView: View {
         let tree = ProcessTree(rows, isTree: layout == .tree, search: search, sort: sort)
         ProcessTable(tree: tree, isSearching: !search.isEmpty, sort: $sort, selection: $selection, actions: actions, openDetails: openDetails)
             .overlay { message(tree) }
-        foot(count(rows, tree), "“—” and “≈”: macOS hides these from normal users. Memory with ≈ is measured another way.")
+        switch Admin.shared.state {
+        case .unlocked: foot(count(rows, tree), "You can now quit system processes too. Each one asks first.")
+        case .ended: foot("⚠ Admin mode ended unexpectedly. Unlock again to go on.", count(rows, tree), isWarning: true)
+        case .failed(let reason): foot("⚠ \(reason). Everything else works as before.", count(rows, tree), isWarning: true)
+        case .locked, .unlocking: foot(count(rows, tree), "“—” and “≈”: macOS hides these from normal users. Unlock to read them.")
+        }
     }
 
     @ViewBuilder private func foot(_ left: String, _ right: String, isWarning: Bool = false) -> some View {
@@ -108,7 +115,7 @@ struct ProcessesView: View {
         if case .found(let lines, let isPort) = found {
             let count = Set(lines.map(\.row.pid)).count
             foot(count == 1 ? "1 process" : "\(count.formatted()) processes",
-                 isPort ? "For ports, macOS names system processes too." : "Files of system processes are hidden, so one of them may use it too.")
+                 isPort ? "For ports, macOS names system processes too." : Admin.shared.state == .unlocked ? "System processes are included." : "Files of system processes are hidden, so one of them may use it too.")
         }
     }
 
@@ -212,13 +219,20 @@ final class ProcessActions {
 
     private func perform(_ action: Action, on row: ProcessRow, below: Int) async {
         if let block = action == .pause ? ProcessControl.pauseBlock(row) : ProcessControl.quitBlock(row) {
-            _ = await ask(block.title, block.reason, ["OK"])
+            let answer = await ask(block.title, block.reason, block.needsAdmin ? ["OK", "Unlock…"] : ["OK"])
+            if answer == 1 { await Admin.shared.unlock() }
             return
         }
-        let outcome: ProcessControl.Outcome
+        let outcome: ProcessControl.Outcome, isYours = row.uid == getuid()
+        let how = isYours ? "" : " as administrator"
+        let warning = ProcessControl.isPartOfMacOS(row.path) ? "It is part of macOS. Something may stop working until you restart the Mac."
+            : "It runs for the whole Mac, not only for you. macOS may start it again at once."
         switch action {
         case .quit:
-            guard await ask("Quit “\(row.name)”?", "Asks it to close, so it can finish what it is doing.", ["Quit", "Cancel"]) == 0 else { return }
+            // For a part of macOS, Return cancels.
+            let isRisky = !isYours && ProcessControl.isPartOfMacOS(row.path)
+            let isSure = await ask("Quit “\(row.name)”\(how)?", isYours ? "Asks it to close, so it can finish what it is doing." : warning, isRisky ? ["Cancel", "Quit"] : ["Quit", "Cancel"]) == (isRisky ? 1 : 0)
+            guard isSure else { return }
             // Apps are asked as the Dock would, so they can offer to save.
             let app = NSRunningApplication(processIdentifier: row.pid).flatMap { $0.activationPolicy == .prohibited ? nil : $0 }
             let terminate: (@MainActor @Sendable () -> Bool)? = if let app { { app.terminate() } } else { nil }
@@ -233,12 +247,12 @@ final class ProcessActions {
             }
         case .forceQuit:
             let others = below == 0 ? "" : below == 1 ? " The process under it normally closes with it." : " The \(below) processes under it normally close with it."
-            guard await ask("Force quit “\(row.name)”?", "Ends it at once, and unsaved work is lost." + others, ["Cancel", "Force quit"]) == 1 else { return }
+            guard await ask("Force quit “\(row.name)”\(how)?", (isYours ? "Ends it at once, and unsaved work is lost." : warning) + others, ["Cancel", "Force quit"]) == 1 else { return }
             outcome = await ProcessControl.forceQuit(row)
         case .pause:
-            guard await ask("Pause “\(row.name)”?", "It freezes until you resume it: its windows stop answering, and its memory stays in use.", ["Pause", "Cancel"]) == 0 else { return }
-            outcome = ProcessControl.pause(row)
-        case .resume: outcome = ProcessControl.resume(row)
+            guard await ask("Pause “\(row.name)”\(how)?", isYours ? "It freezes until you resume it: its windows stop answering, and its memory stays in use." : "It runs for the whole Mac, and freezes until you resume it.", ["Pause", "Cancel"]) == 0 else { return }
+            outcome = await ProcessControl.pause(row)
+        case .resume: outcome = await ProcessControl.resume(row)
         }
         await report(outcome, row)
     }
@@ -248,6 +262,8 @@ final class ProcessActions {
         case .done: break
         case .alreadyEnded: _ = await ask("“\(row.name)” had already ended", "Nothing was stopped.", ["OK"])
         case .stillRunning: _ = await ask("“\(row.name)” is still running", "macOS could not end it.", ["OK"])
+        case .noAnswer: _ = await ask("Admin mode did not answer", "Look in the list whether “\(row.name)” is still running.", ["OK"])
+        case .refused where row.uid != getuid(): _ = await ask("macOS did not allow it", "It protects some of its programs, even from administrators. “\(row.name)” was left as it was.", ["OK"])
         case .refused: _ = await ask("macOS refused", "“\(row.name)” was left as it was.", ["OK"])
         }
     }

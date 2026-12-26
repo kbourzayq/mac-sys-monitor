@@ -2,7 +2,7 @@
 
 A native macOS menu bar system monitor: CPU, memory, apps, sensors, network, disk and battery, in a panel, in the notch and in a Dashboard window.
 
-- [ROADMAP.md](ROADMAP.md): the features, in plain words. Versions 1 to 14 and 16 to 19 are done.
+- [ROADMAP.md](ROADMAP.md): the features, in plain words. Versions 1 to 14 and 16 to 20 are done.
 - [NOTES.md](NOTES.md): where each reading comes from, what it costs and the macOS traps. Read the matching section before you touch a data source, and update it when you learn something.
 
 ## Commands
@@ -31,6 +31,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test -projec
 
 - `Core/`: reads and calculates. No UI code. `Store` runs the one loop and holds everything the views show.
 - `App/`: AppKit for the menu bar, notch and windows, SwiftUI for the pages.
+- `Helper/`: the only part that can get admin rights, once the user unlocks admin mode. It does what `AdminTask` in `Core/Admin.swift` lists, and nothing else.
 - `Tests/`: Swift Testing, for `Core` only. Logic is tested with made-up values; a few live checks read the real Mac.
 - Swift 6, macOS 14 or later, Apple Silicon. A warning fails the build. No third-party packages.
 - Readers that only one page needs run only while that page is open: see `Store.open(_:)`.
@@ -44,6 +45,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test -projec
 - **Light.** At rest, with every window closed: under 0.3 % of one core and 40 MB. The last measurement was 0.20 % and 42 MB, after windows had been open.
 - **VoiceOver.** Every control and reading has words, and a warning is never shown by colour alone.
 - **Cleanup deletes real files.** Test it only on temporary folders you made.
+- **Admin mode stops real processes.** Test it only on processes you started, never on macOS's or the user's.
 - There is no GitHub remote. Don't create one, and don't push, unless asked.
 
 ## Workflow

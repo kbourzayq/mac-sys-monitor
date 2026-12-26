@@ -37,6 +37,8 @@ public actor AppTrafficReader {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
+        // In the admin helper, the input is what the app asks.
+        process.standardInput = FileHandle.nullDevice
         do { try process.run() } catch { return .unavailable("Could not start \(process.executableURL!.lastPathComponent)") }
         let pid = process.processIdentifier
         let killer = DispatchWorkItem { kill(pid, SIGKILL) }

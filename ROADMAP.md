@@ -109,9 +109,9 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Everything that starts by itself, who signed it and whether it is running
 
 ## Version 20: Admin mode
-- [ ] "Unlock" button: macOS asks for the password, and access ends when you lock it or quit
-- [ ] Full details and actions for system processes
-- [ ] Only a small helper gets admin rights, for a fixed list of tasks, never the whole app
+- [x] "Unlock" button: macOS asks for the password, and access ends when you lock it or quit
+- [x] Full details and actions for system processes, except those the Mac can't do without
+- [x] Only a small helper gets admin rights, for a fixed list of tasks, never the whole app
 
 ## In every version
 - [ ] Missing readings show "—" with the reason, never a fake number

@@ -133,16 +133,31 @@ import Testing
         defer { kill(process.processIdentifier, SIGKILL) }
         let row = try await row(process)
         #expect(row.uid == getuid() && !row.isPaused)
-        #expect(ProcessControl.pause(row) == .done)
+        #expect(await ProcessControl.pause(row) == .done)
         try await Task.sleep(for: .milliseconds(200))
         #expect(try await self.row(process).isPaused)
-        #expect(ProcessControl.resume(row) == .done)
+        #expect(await ProcessControl.resume(row) == .done)
         try await Task.sleep(for: .milliseconds(200))
         #expect(try await !self.row(process).isPaused)
-        #expect(ProcessControl.pause(row) == .done)
+        #expect(await ProcessControl.pause(row) == .done)
         #expect(await ProcessControl.quit(row) == .done, "also when paused")
         #expect(await ProcessControl.quit(row) == .alreadyEnded)
-        #expect(ProcessControl.pause(row) == .alreadyEnded)
+        #expect(await ProcessControl.pause(row) == .alreadyEnded)
+    }
+
+    @Test func oneThatEndedButIsStillListedIsNotRunning() async throws {
+        var pid: pid_t = 0, arguments = [strdup("sleep"), strdup("30"), nil]
+        defer { arguments.forEach { free($0) } }
+        try #require(posix_spawn(&pid, "/bin/sleep", nil, nil, &arguments, nil) == 0)
+        // As another user's: only the short information is there.
+        let row = rows(nil, [entry(pid, uid: 0)])[0]
+        #expect(ProcessControl.isRunning(row))
+        kill(pid, SIGKILL)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(kill(pid, 0) == 0, "nobody took note of its end yet")
+        #expect(!ProcessControl.isRunning(row))
+        waitpid(pid, nil, 0)
+        #expect(!ProcessControl.isRunning(row))
     }
 
     @Test func saysWhenAProcessWontQuit() async throws {

@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 /// One way in which a process uses what was looked for.
-public struct ProcessUse: Sendable, Equatable, Identifiable {
+public struct ProcessUse: Codable, Sendable, Equatable, Identifiable {
     public let id: Int
     public let pid: Int32
     public let how: String
@@ -36,7 +36,11 @@ public enum UseFinder {
         let found: [(Int32, String)]
         switch target {
         case .missing: found = []
-        case .path(let path, let isFolder): found = files(path, isFolder)
+        case .path(let path, let isFolder):
+            let mine = files(path, isFolder) { ProcessReader.info($0)?.pbsi_uid == getuid() }
+            guard Admin.isOn else { found = mine; break }
+            guard let others: [ProcessUse] = await Admin.ask(.uses(path: path, isFolder: isFolder), timeout: 30) else { return .unavailable("Admin mode did not answer") }
+            found = mine + others.map { ($0.pid, $0.how) }
         case .port(let port):
             // Not `netstat`: it answers nothing when an app like this one starts it.
             switch AppTrafficReader.run(["/usr/bin/nettop", "-L", "1", "-n", "-x", "-J", "state"], timeout: 5) {
@@ -81,11 +85,9 @@ public enum UseFinder {
 
     static func isInside(_ path: String, _ target: String) -> Bool { path == target || path.hasPrefix(target == "/" ? "/" : target + "/") }
 
-    /// Only the user's own processes: macOS hides the files of the others.
-    private static func files(_ target: String, _ isFolder: Bool) -> [(Int32, String)] {
-        var pids = [pid_t](repeating: 0, count: Int(max(0, proc_listallpids(nil, 0))) + 100)
-        let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
-        return pids.prefix(Int(max(0, count))).flatMap { pid -> [(Int32, String)] in
+    /// macOS hides the files of other users' processes, except from the admin helper.
+    static func files(_ target: String, _ isFolder: Bool, of isWanted: (Int32) -> Bool) -> [(Int32, String)] {
+        AppOwner.allPids().filter(isWanted).flatMap { pid -> [(Int32, String)] in
             guard let descriptors = PortReader.descriptors(pid) else { return [] }
             let open = ProcessDetailsReader.files(pid, descriptors).files.filter { isInside($0.path, target) }
             let program = AppOwner.path(pid) ?? "", runs = isInside(program, target)

@@ -33,6 +33,23 @@ targets:
     dependencies:
       - target: MonitorCore
         embed: false
+      - target: AdminHelper
+        embed: true
+        codeSign: true
+        copy:
+          destination: executables
+  # The only part that can get admin rights.
+  AdminHelper:
+    type: tool
+    platform: macOS
+    sources: [Helper]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.macsysmonitor.adminhelper
+        ENABLE_HARDENED_RUNTIME: YES
+    dependencies:
+      - target: MonitorCore
+        embed: false
   MonitorCore:
     type: framework
     platform: macOS

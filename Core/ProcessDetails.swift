@@ -12,8 +12,8 @@ public struct ProcessDetails: Sendable, Equatable {
     public let connections: Reading<[Connection]>
 }
 
-public struct OpenFiles: Sendable, Equatable {
-    public struct File: Sendable, Equatable {
+public struct OpenFiles: Codable, Sendable, Equatable {
+    public struct File: Codable, Sendable, Equatable {
         public let path: String
         public let isRead, isWritten: Bool
     }
@@ -34,7 +34,7 @@ public struct OpenFiles: Sendable, Equatable {
     }
 }
 
-public struct Connection: Sendable, Hashable {
+public struct Connection: Codable, Sendable, Hashable {
     public let isTCP: Bool
     /// "127.0.0.1:3000", or "Any" for every address.
     public let local, remote: String
@@ -78,7 +78,7 @@ public enum Signer: Sendable, Equatable {
 }
 
 enum ProcessDetailsReader {
-    private static let administratorsOnly = "macOS shows this to administrators only"
+    private static var hidden: String { Admin.isOn ? "macOS did not give it, even in admin mode" : "macOS shows this to administrators only" }
 
     static func read(_ row: ProcessRow) async -> ProcessDetails {
         let isYours = row.uid == getuid()
@@ -90,12 +90,13 @@ enum ProcessDetailsReader {
             command = command ?? .value(text)
         }
         let opened = PortReader.descriptors(row.pid) ?? (isYours ? [] : nil)
+        let admin: AdminTask.Details? = isYours ? nil : await Admin.ask(.details(pid: row.pid))
         return ProcessDetails(
             command: command ?? .unavailable("macOS did not give the command"),
-            folder: PortReader.folder(row.pid).map { .value($0) } ?? .unavailable(isYours ? "macOS did not give the folder" : administratorsOnly),
+            folder: (PortReader.folder(row.pid) ?? admin?.folder).map { .value($0) } ?? .unavailable(isYours ? "macOS did not give the folder" : hidden),
             started: started ?? .unavailable("macOS did not give the start time"),
-            files: opened.map { .value(files(row.pid, $0)) } ?? .unavailable(administratorsOnly),
-            connections: opened.map { .value(connections(row.pid, $0)) } ?? .unavailable(administratorsOnly))
+            files: (opened.map { files(row.pid, $0) } ?? admin?.files).map { .value($0) } ?? .unavailable(hidden),
+            connections: (opened.map { connections(row.pid, $0) } ?? admin?.connections).map { .value($0) } ?? .unavailable(hidden))
     }
 
     /// Only the arguments: the environment comes right after them, and it can hold passwords.
@@ -137,7 +138,7 @@ enum ProcessDetailsReader {
         })
     }
 
-    private static func connections(_ pid: Int32, _ opened: [proc_fdinfo]) -> [Connection] {
+    static func connections(_ pid: Int32, _ opened: [proc_fdinfo]) -> [Connection] {
         let found: [Connection] = opened.filter { $0.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) }.compactMap { file in
             var info = socket_fdinfo()
             guard proc_pidfdinfo(pid, file.proc_fd, PROC_PIDFDSOCKETINFO, &info, Int32(MemoryLayout<socket_fdinfo>.size)) > 0 else { return nil }

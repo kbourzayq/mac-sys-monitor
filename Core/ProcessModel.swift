@@ -18,6 +18,8 @@ public struct ProcessRow: Sendable, Equatable, Identifiable {
     /// What really started it.
     public let launcher: Int32
     public let isPaused: Bool
+    /// When a hidden process started, in admin mode. Not in `id`, which must stay the same when that is switched on.
+    let adminStart: UInt64?
     /// 1 is one full core.
     public let cpu: Reading<Double>
     public let memory: Reading<UInt64>
@@ -60,16 +62,18 @@ struct ProcessSample: Sendable {
         var name: String
         var isPaused = false
         var counters: Counters?
+        /// Of a hidden process, in admin mode.
+        var adminStart: UInt64?
     }
 
-    struct Counters: Sendable {
+    struct Counters: Codable, Sendable, Equatable {
         var cpuSeconds: Double
         var memory: UInt64
         /// Nil for other users' processes.
         var detail: Detail?
     }
 
-    struct Detail: Sendable {
+    struct Detail: Codable, Sendable, Equatable {
         var joules: Double
         var read, written: UInt64
         var threads: Int
@@ -83,7 +87,7 @@ struct ProcessSample: Sendable {
         let pids = Set(new.entries.map(\.pid))
         let canCompare = old != nil && (0.4...15).contains(seconds)
         let rows = new.entries.map { entry in
-            let before = known[entry.pid].flatMap { $0.started == entry.started ? $0 : nil }
+            let before = known[entry.pid].flatMap { $0.started == entry.started && ($0.adminStart ?? entry.adminStart) == (entry.adminStart ?? $0.adminStart) ? $0 : nil }
             func reading<Value>(_ value: (Counters) -> Value?) -> Reading<Value> {
                 guard let counters = entry.counters else { return .unavailable("macOS did not give this process's figures") }
                 return value(counters).map { .value($0) } ?? .unavailable("macOS shows this to administrators only")
@@ -97,7 +101,7 @@ struct ProcessSample: Sendable {
             }
             let parent = entry.parent > 1 && pids.contains(entry.parent) ? entry.parent : entry.responsible
             return ProcessRow(id: .init(pid: entry.pid, started: entry.started), name: entry.name, path: entry.path, user: entry.user, uid: entry.uid,
-                              parent: parent != entry.pid && parent > 1 && pids.contains(parent) ? parent : nil, launcher: entry.parent, isPaused: entry.isPaused,
+                              parent: parent != entry.pid && parent > 1 && pids.contains(parent) ? parent : nil, launcher: entry.parent, isPaused: entry.isPaused, adminStart: entry.adminStart,
                               cpu: rate(\.cpuSeconds), memory: reading(\.memory), isMemoryApproximate: entry.counters.map { $0.detail == nil } ?? false,
                               read: rate { $0.detail.map { Double($0.read) } }, written: rate { $0.detail.map { Double($0.written) } },
                               watts: rate { $0.detail?.joules }, threads: reading { $0.detail?.threads },

@@ -81,7 +81,7 @@ struct UseTable: View {
         case .missing(let text): TableMessage("There is no “\(text)”", "Check the name, or press Choose…")
         case .failed(let reason): TableMessage("⚠ \(reason)", "Press Look again.", isWarning: true)
         case .found(let lines, let isPort) where lines.isEmpty:
-            isPort ? TableMessage("Nobody uses this port", "") : TableMessage("Nobody you can see uses it", "None of your processes does. A system process still may.")
+            isPort || Admin.shared.state == .unlocked ? TableMessage(isPort ? "Nobody uses this port" : "Nobody uses it", "") : TableMessage("Nobody you can see uses it", "None of your processes does. A system process still may.")
         case .found: EmptyView()
         }
     }
@@ -105,12 +105,12 @@ struct ProcessMenu {
             let quitBlock = ProcessControl.quitBlock(row), pauseBlock = ProcessControl.pauseBlock(row)
             Button("Details") { openDetails(row) }
             Divider()
-            Button("Quit…") { run(.quit, row) }.disabled(quitBlock != nil)
-            Button("Force quit…") { run(.forceQuit, row) }.disabled(quitBlock != nil)
+            Button("Quit…") { run(.quit, row) }.disabled(quitBlock?.needsAdmin == false)
+            Button("Force quit…") { run(.forceQuit, row) }.disabled(quitBlock?.needsAdmin == false)
             if row.isPaused {
-                Button("Resume") { run(.resume, row) }.disabled(quitBlock != nil)
+                Button("Resume") { run(.resume, row) }.disabled(quitBlock?.needsAdmin == false)
             } else {
-                Button("Pause…") { run(.pause, row) }.disabled(pauseBlock != nil)
+                Button("Pause…") { run(.pause, row) }.disabled(pauseBlock?.needsAdmin == false)
             }
             if let block = quitBlock ?? (row.isPaused ? nil : pauseBlock) {
                 Divider()
@@ -169,14 +169,14 @@ extension View {
 struct ActivityView: View {
     let name: String
     let state: ActivityRecorder.State
-    let isYours, hasEnded: Bool
+    let isHidden, hasEnded: Bool
     let record: () -> Void
     let cancel: () -> Void
 
     var body: some View {
         switch state {
         case .done(let report, let date): ScrollView { answer(report, date) }
-        case _ where !isYours: message("macOS doesn’t let us record this process", "Only administrators can.")
+        case _ where isHidden: message("macOS doesn’t let us record this process", "Only administrators can.") { UnlockButton() }
         case .recording, .naming:
             message(state == .recording ? "Recording…" : "Working out the names…", state == .recording ? "" : "Large apps can take 10 seconds or more.") {
                 ProgressView().controlSize(.small)

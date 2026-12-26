@@ -1,0 +1,3 @@
+import MonitorCore
+
+AdminHelper.main()
