@@ -113,6 +113,13 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Full details and actions for system processes, except those the Mac can't do without
 - [x] Only a small helper gets admin rights, for a fixed list of tasks, never the whole app
 
+## Version 21: Ready to share
+- [ ] An open source project: licence, and a README with pictures and the known limits
+- [ ] A permanent app ID
+- [ ] The finished app as a download, with a checksum
+- [ ] One `curl` line installs or updates it, without Xcode
+- [ ] Tried on another Mac before it goes public
+
 ## In every version
 - [ ] Missing readings show "—" with the reason, never a fake number
 - [ ] Private: history stays in memory, and the only outside request is the public IP lookup
