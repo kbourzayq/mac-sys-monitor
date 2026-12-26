@@ -82,9 +82,10 @@ private func counters(_ received: UInt64, _ sent: UInt64, _ interface: String = 
 
     @Test func readsThisMac() async throws {
         let reader = AppTrafficReader()
-        #expect(await reader.read() == .unavailable("Measuring app traffic"))
+        #expect(await reader.read().reason == "Measuring app traffic")
         try await Task.sleep(for: .milliseconds(600))
-        let apps = try #require(await reader.read().value)
+        let second = await reader.read()
+        let apps = try #require(second.value, "\(second.reason ?? "")")
         #expect(apps.count <= 5)
     }
 }

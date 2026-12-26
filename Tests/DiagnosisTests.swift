@@ -181,7 +181,11 @@ import Testing
         defer { kill(shell.processIdentifier, SIGKILL) }
         let latest = OSAllocatedUnfairLock(initialState: [ProcessEvent]())
         let watcher = ProcessWatcher { events in latest.withLock { $0 = events } }
-        try await Task.sleep(for: .seconds(3))
+        // Slow Macs, such as GitHub's, need longer.
+        let limit = ContinuousClock.now + .seconds(15)
+        while ContinuousClock.now < limit, !latest.withLock({ $0.contains { $0.details.hasPrefix("Error code 7") } }) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         let by = "sh (\(shell.processIdentifier))", events = latest.withLock { $0 }
         let started = events.filter { $0.details.hasSuffix("(\(shell.processIdentifier))") }
         #expect(started.count(where: { $0.path == "/bin/sleep" }) >= 20, "started by \(by)")
