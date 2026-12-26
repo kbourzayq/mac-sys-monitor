@@ -6,7 +6,7 @@ import Testing
     private func decode(_ json: String) throws -> Preferences { try JSONDecoder().decode(Preferences.self, from: Data(json.utf8)) }
 
     @Test @MainActor func areRememberedByTheNextLaunch() throws {
-        let name = "local.macsysmonitor.tests.\(UUID())"
+        let name = "io.github.kbourzayq.macsysmonitor.tests.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let store = Store(defaults: defaults)

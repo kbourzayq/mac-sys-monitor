@@ -1,6 +1,6 @@
 name: MacSysMonitor
 options:
-  bundleIdPrefix: local.macsysmonitor
+  bundleIdPrefix: io.github.kbourzayq.macsysmonitor
   deploymentTarget:
     macOS: "14.0"
 settings:
@@ -23,7 +23,7 @@ targets:
       base:
         PRODUCT_NAME: Mac Sys Monitor
         PRODUCT_MODULE_NAME: MacSysMonitor
-        PRODUCT_BUNDLE_IDENTIFIER: local.macsysmonitor.app
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kbourzayq.macsysmonitor
         ENABLE_HARDENED_RUNTIME: YES
         INFOPLIST_KEY_LSUIElement: YES
         # Shown when macOS asks the user for access during a disk analysis.
@@ -45,7 +45,7 @@ targets:
     sources: [Helper]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.macsysmonitor.adminhelper
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kbourzayq.macsysmonitor.adminhelper
         ENABLE_HARDENED_RUNTIME: YES
     dependencies:
       - target: MonitorCore

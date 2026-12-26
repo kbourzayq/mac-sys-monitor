@@ -37,6 +37,7 @@ The next section was checked on this Mac. In the later ones, some figures come f
 - Cost with the page open: Apps 1.7 % of one core, Sensors 0.9 %. Nothing of either runs while the panel is closed. Idle with Version 3: 0.22 % and 34 MB over one minute, unchanged; about 48 MB for a short while after closing the panel.
 - Not seen yet for sensors: a spinning fan, a Mac with two fans or none, other chips.
 - Settings are one JSON value in `UserDefaults`. Each field falls back on its own, so a new or damaged one doesn't reset the others.
+- The app ID, `io.github.kbourzayq.macsysmonitor`, is permanent: with another one, macOS sees a new app, without its settings, folder access or launch at login.
 - The menu bar item keeps its own appearance when `NSApp.appearance` is forced to light or dark, so its text stays readable.
 - Cost, Release, panel closed: default at 2 s 0.20 % of one core, default at 1 s 0.30 %, everything in the menu bar at 2 s 0.63 % (20 s each, so rough). Settings open and untouched: about 0.5 %, up to 8 % while clicking around in it.
 - Reading all 176 sensors takes 5.6 ms of CPU, so the menu bar reads only the chip's.
