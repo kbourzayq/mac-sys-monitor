@@ -9,11 +9,12 @@ struct SettingsView: View {
     @State private var page = Page.general
 
     private enum Page: String, CaseIterable {
-        case general = "General", alerts = "Alerts"
+        case general = "General", tabs = "Tabs", alerts = "Alerts"
 
         var icon: (name: String, hue: Palette.Hue) {
             switch self {
             case .general: ("gearshape", Palette.blue)
+            case .tabs: ("menubar.rectangle", Palette.teal)
             case .alerts: ("bell.badge", Palette.red)
             }
         }
@@ -24,6 +25,7 @@ struct SettingsView: View {
             Segments(selection: $page, icon: \.icon, isOneLine: true).padding(.horizontal, 20).padding(.top, 12)
             switch page {
             case .general: general
+            case .tabs: tabs
             case .alerts: AlertSettings(preferences: $store.preferences, notifier: notifier)
             }
         }
@@ -67,6 +69,20 @@ struct SettingsView: View {
                 } label: { SettingLabel("Appearance", icon: "circle.lefthalf.filled", tile: 0x5F6570) }
             }
             .pickerStyle(.segmented)
+        }
+    }
+
+    private var tabs: some View {
+        Form {
+            ForEach(machine.pages, id: \.self) { page in
+                HStack {
+                    SettingLabel(page.rawValue, note: page == .system ? "Always shown" : nil, icon: page.icon.name, tile: page.icon.hue.light)
+                    Spacer()
+                    Toggle("Show \(page.rawValue)", isOn: Binding { !store.preferences.hiddenPages.contains(page) } set: { store.preferences.show(page, $0) })
+                        .labelsHidden()
+                        .disabled(page == .system)
+                }
+            }
         }
     }
 

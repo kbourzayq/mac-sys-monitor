@@ -9,8 +9,8 @@ public struct HistoryPoint: Sendable, Equatable {
     public var temperatures: Temperatures?
 }
 
-public enum PanelPage: String, CaseIterable, Sendable {
-    case system = "System", apps = "Apps", sensors = "Sensors", network = "Network", disk = "Disk", battery = "Battery"
+public enum PanelPage: String, Codable, CaseIterable, Sendable {
+    case system = "System", apps = "Apps", sensors = "Sensors", network = "Network", disk = "Disk", battery = "Battery", dev = "Dev"
 }
 
 @MainActor @Observable
@@ -38,6 +38,12 @@ public final class Store {
     public private(set) var batteryHealth: Reading<BatteryHealth>?
     public private(set) var macPower: Reading<Double>?
     public private(set) var energyUse: EnergyUse?
+    /// Nil while the Dev page is closed or before its first reading.
+    public private(set) var portPrograms: Reading<[PortProgram]>?
+    /// Being asked to stop now.
+    public private(set) var stopping: Set<Int32> = []
+    /// Still there after being asked. Until the page closes.
+    public private(set) var notStopped: Set<Int32> = []
     /// Kept in memory until the app quits. Nil before the first analysis.
     public private(set) var diskAnalysis: Reading<DiskAnalysis>?
     /// What is left of the analysis' suggestions.
@@ -238,7 +244,7 @@ public final class Store {
         pageTasks.forEach { $0.cancel() }
         (networkDetails, topApps, publicIP, apps, sensors, diskSpace) = (nil, nil, nil, nil, nil, nil)
         (battery, batteryHealth, macPower, energyUse) = (nil, nil, nil, nil)
-        sleepBlockers = nil
+        (sleepBlockers, portPrograms, notStopped) = (nil, nil, [])
         sensorHistory = []
         slowTask?.cancel()
         (slowAnswer, isFindingSlowness) = (nil, false)
@@ -267,7 +273,25 @@ public final class Store {
                 if !Task.isCancelled { batteryHealth = health }
             },
         ]
+        case .dev: [repeating { store in
+            let programs = await PortReader.read()
+            if !Task.isCancelled { store.portPrograms = programs }
+        }]
         case .disk: [repeating { store in store.diskSpace = Reading { () throws(ReadError) in try DiskSpace.read() } }]
+        }
+    }
+
+    /// Goes on when the panel closes.
+    public func stop(_ program: PortProgram) {
+        guard stopping.insert(program.pid).inserted else { return }
+        notStopped.remove(program.pid)
+        Task {
+            let isStopped = await PortReader.stop(program), programs = await PortReader.read()
+            stopping.remove(program.pid)
+            // The page may have closed in the meantime.
+            guard portPrograms != nil else { return }
+            portPrograms = programs
+            if !isStopped { notStopped.insert(program.pid) }
         }
     }
 

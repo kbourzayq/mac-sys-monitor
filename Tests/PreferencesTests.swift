@@ -18,6 +18,7 @@ import Testing
         store.preferences.busyMinutes = 10
         store.preferences.diskLimit = 50
         store.preferences.place = .notch
+        store.preferences.show(PanelPage.dev, false)
         #expect(Store(defaults: defaults).preferences == store.preferences)
         #expect(store.preferences.menuBar == [.cpu, .memory, .fan])
     }
@@ -30,8 +31,18 @@ import Testing
         #expect(try decode(#"{"menuBar": []}"#).menuBar == [.cpu, .memory])
     }
 
+    @Test func hidesPagesButNeverTheSystemPage() throws {
+        var preferences = Preferences()
+        PanelPage.allCases.forEach { preferences.show($0, false) }
+        #expect(preferences.hiddenPages == Set(PanelPage.allCases).subtracting([.system]))
+        preferences.show(PanelPage.disk, true)
+        #expect(!preferences.hiddenPages.contains(.disk))
+        #expect(try decode(#"{"hiddenPages": ["System", "Dev"]}"#).hiddenPages == [.dev])
+        #expect(try decode("{}").hiddenPages.isEmpty, "saved by an older version")
+    }
+
     @Test func aDamagedSettingDoesNotResetTheOthers() throws {
-        let preferences = try decode(#"{"usesBits": true, "refresh": 0, "appearance": "pink", "notices": ["rain"], "temperatureLimit": 20, "busyMinutes": 0, "diskLimit": 3, "place": "Moon", "menuBar": ["clock"]}"#)
+        let preferences = try decode(#"{"usesBits": true, "refresh": 0, "appearance": "pink", "notices": ["rain"], "temperatureLimit": 20, "busyMinutes": 0, "diskLimit": 3, "place": "Moon", "menuBar": ["clock"], "hiddenPages": ["Moon"]}"#)
         var expected = Preferences()
         expected.usesBits = true
         #expect(preferences == expected)

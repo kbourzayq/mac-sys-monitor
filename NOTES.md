@@ -154,6 +154,19 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Cost at rest, Release, panel closed: 0.26 % of one core over 2 minutes and 0.23 % over 1 minute, against 0.29 % for Version 12. 14 MB just after launch.
 - Not seen yet: a video call, a real sleep with an empty list.
 
+## Ports (Dev page)
+- `proc_pidinfo(PROC_PIDLISTFDS)`, then `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` for each socket, keeping TCP ones that listen. Same list as `lsof`, no admin rights, about 1 ms per read. Other users' processes, root's included, are hidden. Read only while the Dev page is open.
+- The project folder is the working folder (`PROC_PIDVNODEPATHINFO`). We only ask for its path: looking inside could make macOS ask the user for access.
+- A dev server is anything outside macOS and app bundles, except Python and Ruby, whose own program lives in one.
+- "Looks forgotten": its topmost ancestor belongs to launchd but has a session other than launchd's (1), and the server has no terminal. Launchd's own jobs, such as Homebrew services, share session 1. tmux looks like an orphan too, hence the terminal rule. One started in the background on purpose is also marked.
+- `PROC_PIDT_SHORTBSDINFO` also answers for root's processes, so the walk up gets past a terminal's `login`.
+- Stop sends SIGTERM, never SIGKILL, after comparing the start time: macOS reuses process numbers.
+- `@Observable` doesn't redraw when a new value equals the old one, so ages need a `TimelineView`.
+- The Diagnostics table fills its window: 21 rows of 24 points. Another row needs a taller window.
+- Hidden tabs are saved, not shown ones, so a new tab appears by itself. System can't be hidden.
+- Cost, Release: about 2.4 % of one core with the page open (10 s). At rest just after launch 0.15 and 0.20 % (20 s each), 14 MB. Version 13 read 0.43 % and 54 MB after 12 hours of running: measure a long run again.
+- Checked with Node, `npm run` and Python. Not seen yet: Docker, tmux, tools that restart a server, the page in the notch.
+
 ## SMC (temperatures and fans, read-only)
 - Open `AppleSMC` with `IOServiceOpen` type 0, then `IOConnectCallStructMethod` selector 2, with an 80-byte struct for input and output.
 - Offsets: key 0, data size 28, data type 32, result 40, command 42, index 44, bytes 48 (max 32). Multi-byte fields are native little-endian, including the key's four-character code.

@@ -22,6 +22,8 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var usesFahrenheit = false
     public var usesBits = false
     public var appearance = Appearance.system
+    /// The hidden ones are saved, so a page added later shows by itself. Never holds the System page: the panel opens there.
+    public private(set) var hiddenPages: Set<PanelPage> = []
     /// The alerts that send a notification.
     public var notices: Set<Notice> = []
     /// Celsius.
@@ -42,6 +44,10 @@ public struct Preferences: Codable, Equatable, Sendable {
         if isShown { menuBar.insert(item) } else if menuBar != [item] { menuBar.remove(item) }
     }
 
+    public mutating func show(_ page: PanelPage, _ isShown: Bool) {
+        if isShown { hiddenPages.remove(page) } else if page != .system { hiddenPages.insert(page) }
+    }
+
     /// Each setting falls back on its own, so one that is missing or damaged doesn't reset the others.
     public init(from decoder: any Decoder) throws {
         let saved = try decoder.container(keyedBy: CodingKeys.self)
@@ -55,10 +61,12 @@ public struct Preferences: Codable, Equatable, Sendable {
         read(.usesFahrenheit, &usesFahrenheit)
         read(.usesBits, &usesBits)
         read(.appearance, &appearance)
+        read(.hiddenPages, &hiddenPages)
         read(.notices, &notices)
         read(.temperatureLimit, &temperatureLimit)
         read(.busyMinutes, &busyMinutes)
         read(.diskLimit, &diskLimit)
+        hiddenPages.remove(.system)
         if menuBar.isEmpty { menuBar = Preferences().menuBar }
         if !Self.refreshChoices.contains(refresh) { refresh = Preferences().refresh }
         if !Self.temperatureChoices.contains(temperatureLimit) { temperatureLimit = Preferences().temperatureLimit }

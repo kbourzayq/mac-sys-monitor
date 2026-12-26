@@ -79,6 +79,15 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Lists every app that is stopping the Mac from sleeping, and for how long
 - [x] Says whether it keeps only the Mac awake, or the screen too
 
+## Version 14: Developer page
+- [x] Lists the programs using ports, with the port and the project folder
+- [x] Points out dev servers that look forgotten
+- [x] Stops one, after a confirmation
+- [x] Settings to show or hide each tab of the panel
+
+## Version 15: Memory leak warning
+- [ ] Warns when an app's memory keeps growing for hours
+
 ## In every version
 - [ ] Missing readings show "—" with the reason, never a fake number
 - [ ] Private: history stays in memory, and the only outside request is the public IP lookup
@@ -86,7 +95,5 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [ ] Works with VoiceOver
 
 ## Ideas for later
-- [ ] Warn when an app's memory keeps growing for hours
-- [ ] Developer page: programs using ports, forgotten dev servers
 - [ ] Quit an app from the Apps page
 - [ ] Menu bar icon whose energy cells show the real readings

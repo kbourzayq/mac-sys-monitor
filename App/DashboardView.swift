@@ -372,6 +372,7 @@ private struct Diagnostics: View {
             Item(id: "App CPU, memory", icon: "square.stack.3d.up", hue: Palette.blue, source: "macOS process counters", now: .value("Noted every 30 seconds")),
             Item(id: "Disk space", icon: "internaldrive", hue: Palette.orange, source: "macOS file system", now: whileOpen(.disk)),
             Item(id: "Battery", icon: "battery.75percent", hue: Palette.green, source: "macOS battery service (AppleSmartBattery)", now: whileOpen(.battery)),
+            Item(id: "Ports", icon: "terminal", hue: Palette.indigo, source: "macOS list of open connections", now: whileOpen(.dev)),
             Item(id: "Time since start", icon: "clock", hue: Palette.green, source: "macOS start time", now: now(snapshot?.uptime, Format.uptime)),
         ]
     }
@@ -397,6 +398,7 @@ private struct Diagnostics: View {
             now
             Spacer(minLength: 0)
         }
-        .frame(height: 26)
+        // 21 rows just fit the window.
+        .frame(height: 24)
     }
 }

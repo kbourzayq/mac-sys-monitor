@@ -39,12 +39,16 @@ struct PanelView: View {
     let openAnalysis: () -> Void
     var isInNotch = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var page = PanelPage.system
+    @State private var chosen = PanelPage.system
+
+    /// The chosen page can be hidden in Settings while the notch keeps this view.
+    private var page: PanelPage { store.preferences.hiddenPages.contains(chosen) ? .system : chosen }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
-                Segments(selection: $page, icon: \.icon, items: PanelPage.allCases.filter { $0 != .battery || machine.hasBattery })
+                Segments(selection: Binding { page } set: { chosen = $0 }, icon: \.icon,
+                         items: machine.pages.filter { !store.preferences.hiddenPages.contains($0) })
                 button("Dashboard", icon: "chart.xyaxis.line", action: openDashboard)
                 button("Settings", icon: "gearshape", action: openSettings)
             }
@@ -58,6 +62,7 @@ struct PanelView: View {
             case .network: NetworkPage(store: store)
             case .disk: DiskPage(store: store, openAnalysis: openAnalysis)
             case .battery: BatteryPage(store: store)
+            case .dev: DevPage(store: store)
             }
         }
         .onChange(of: page) { store.open(page) }
@@ -78,7 +83,7 @@ struct PanelView: View {
     }
 }
 
-private extension PanelPage {
+extension PanelPage {
     var icon: (name: String, hue: Palette.Hue) {
         switch self {
         case .system: ("cpu", Palette.blue)
@@ -87,6 +92,7 @@ private extension PanelPage {
         case .network: ("network", Palette.indigo)
         case .disk: ("internaldrive", Palette.orange)
         case .battery: ("battery.75percent", Palette.green)
+        case .dev: ("terminal", Palette.indigo)
         }
     }
 }
@@ -117,6 +123,7 @@ struct Segments<Item: RawRepresentable<String> & CaseIterable & Hashable>: View 
                             .foregroundStyle(item == selection ? Palette.ink : Palette.dim)
                             .fixedSize()
                     }
+                    .padding(.horizontal, 3)
                     .frame(maxWidth: .infinity).frame(height: icon == nil ? 24 : isOneLine ? 28 : 38)
                     .background(item == selection ? Palette.line : .clear, in: RoundedRectangle(cornerRadius: 6))
                     .contentShape(Rectangle())

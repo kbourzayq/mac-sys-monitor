@@ -108,6 +108,8 @@ public struct Machine: Sendable {
     public let chip: Reading<String>
     public let coreGroups: [CoreGroup]
     public let hasBattery = BatteryReader.hasBattery
+    /// The panel's pages that make sense on this Mac.
+    public var pages: [PanelPage] { PanelPage.allCases.filter { $0 != .battery || hasBattery } }
 
     public init() {
         chip = Self.string("machdep.cpu.brand_string").map { .value($0) }
