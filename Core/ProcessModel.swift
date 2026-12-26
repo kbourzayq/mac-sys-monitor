@@ -15,6 +15,8 @@ public struct ProcessRow: Sendable, Equatable, Identifiable {
     public let uid: UInt32
     /// What started it or, when that is launchd, the app it works for.
     let parent: Int32?
+    /// What really started it.
+    public let launcher: Int32
     public let isPaused: Bool
     /// 1 is one full core.
     public let cpu: Reading<Double>
@@ -31,9 +33,16 @@ public struct ProcessRow: Sendable, Equatable, Identifiable {
     public var pid: Int32 { id.pid }
 
     /// The app its file is in. A helper inside an app gets that app, not itself.
-    public var appPath: String? { path.range(of: ".app/").map { String(path[..<$0.upperBound].dropLast()) } }
-    /// macOS keeps these helpers apart from the app they work for.
-    public var isService: Bool { path.contains(".xpc/") }
+    var appPath: String? { path.range(of: ".app/").map { String(path[..<$0.upperBound].dropLast()) } }
+    /// The apps whose icon it can use, best first. macOS keeps some helpers apart from the app they work for.
+    public func appPaths(in rows: [Int32: ProcessRow]) -> [String] {
+        var paths = [appPath], seen: Set<Int32> = [pid], above = path.contains(".xpc/") ? parent : nil
+        while let pid = above, seen.insert(pid).inserted, let row = rows[pid] {
+            paths.append(row.appPath)
+            above = row.parent
+        }
+        return paths.compactMap { $0 }
+    }
 }
 
 /// What macOS says about every process at one moment.
@@ -88,7 +97,7 @@ struct ProcessSample: Sendable {
             }
             let parent = entry.parent > 1 && pids.contains(entry.parent) ? entry.parent : entry.responsible
             return ProcessRow(id: .init(pid: entry.pid, started: entry.started), name: entry.name, path: entry.path, user: entry.user, uid: entry.uid,
-                              parent: parent != entry.pid && parent > 1 && pids.contains(parent) ? parent : nil, isPaused: entry.isPaused,
+                              parent: parent != entry.pid && parent > 1 && pids.contains(parent) ? parent : nil, launcher: entry.parent, isPaused: entry.isPaused,
                               cpu: rate(\.cpuSeconds), memory: reading(\.memory), isMemoryApproximate: entry.counters.map { $0.detail == nil } ?? false,
                               read: rate { $0.detail.map { Double($0.read) } }, written: rate { $0.detail.map { Double($0.written) } },
                               watts: rate { $0.detail?.joules }, threads: reading { $0.detail?.threads },
@@ -119,7 +128,7 @@ public struct ProcessSort: Sendable, Equatable {
         case .name, .user: nil
         case .id: Double(row.pid)
         case .cpu: row.cpu.value
-        case .memory: row.memory.value.map(Double.init)
+        case .memory: row.memory.value.map { Double($0) }
         case .read: row.read.value
         case .written: row.written.value
         case .watts: row.watts.value

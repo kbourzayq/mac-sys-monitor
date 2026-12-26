@@ -167,7 +167,7 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Cost, Release: about 2.4 % of one core with the page open (10 s). At rest just after launch 0.15 and 0.20 % (20 s each), 14 MB. Version 13 read 0.43 % and 54 MB after 12 hours of running: measure a long run again.
 - Checked with Node, `npm run` and Python. Not seen yet: Docker, tmux, tools that restart a server, the page in the notch.
 
-## Processes (Version 16, and checks for Versions 17 to 20)
+## Processes (Versions 16 and 17, and checks for Versions 18 to 20)
 - Without admin rights, `proc_pidinfo` and `proc_pid_rusage` answered for all 658 of the user's processes and none of the 345 others. Those give only path, parent and user (`proc_pidpath`, `PROC_PIDT_SHORTBSDINFO`).
 - `/bin/ps` runs as root, so it also gives CPU, memory and start time for the others: 11 ms for all. Its memory is `rss`, not the footprint we show elsewhere: never mix the two without saying so.
 - Cost of one read of 1,000 processes, in CPU time: 8 ms for our own calls, 40 ms with `ps` included.
@@ -184,6 +184,16 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Cost at rest, Release, side by side with Version 14: the same, 0.15 and 0.20 % of one core (40 s each) and 14 MB just after launch.
 - The panel's top row has no room for a third button while all seven tabs show.
 - Checked with throwaway programs and two test apps, not with a real app holding unsaved work.
+- Details of one process, tried on all for Version 17: command (`KERN_PROCARGS2`), folder, open files and connections answer for all of the user's own processes and none of the others. `ps` gives the others' command and start time.
+- `KERN_PROCARGS2` also holds the environment, which can contain passwords: read only the arguments, and stop at their count. An argument can hold a secret too, so commands are never kept or logged.
+- Open files: median 3, at most 279, and 0.7 ms for the slowest process. About 1.5 % have no path.
+- Who signed it: `SecCodeCopyGuestWithAttributes` with the pid, then `SecCodeCheckValidity` against a requirement (Apple, App Store, Developer ID). Works for other users' processes too, about 0.5 ms each and 5 ms at most. Checking the file instead took up to 117 ms. Always pass `kSecCSNoNetworkAccess`: a check may otherwise ask Apple's servers.
+- An App Store certificate doesn't name the developer.
+- A changed program shows only when its file is checked too (`SecStaticCodeCheckValidity`, without resources): the running check still says it is fine. A replaced file, as after an update, gives -67034 and is no alarm.
+- System processes have no start time in the list, so a details window compares the one from `ps` to notice a reused number.
+- Cost with the Processes window open: 3.8 % of one core alone, 4.6 % with one details window too.
+- Cost at rest, Release, side by side with Version 16: the same, but 0.28 to 0.40 % of one core (25 s each), above the 0.3 % limit. Cause unknown: the last comparison gave 0.15 to 0.20 %.
+- `map(Double.init)` on a `UInt64` reads its raw bits instead of converting it: write `map { Double($0) }`.
 - Not tried: anything with admin rights. The app has no developer certificate, so test how a helper can be installed, and how it can recognise our app, first.
 
 ## SMC (temperatures and fans, read-only)

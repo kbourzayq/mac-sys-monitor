@@ -105,6 +105,7 @@ struct Segments<Item: RawRepresentable<String> & CaseIterable & Hashable>: View 
     /// Puts the icon beside the text instead of above it.
     var isOneLine = false
     var items = Array(Item.allCases)
+    var title: (Item) -> String = \.rawValue
 
     var body: some View {
         let layout = isOneLine ? AnyLayout(HStackLayout(spacing: 5)) : AnyLayout(VStackLayout(spacing: 2))
@@ -119,7 +120,7 @@ struct Segments<Item: RawRepresentable<String> & CaseIterable & Hashable>: View 
                                 .frame(height: 17)
                                 .accessibilityHidden(true)
                         }
-                        Text(item.rawValue)
+                        Text(title(item))
                             .font(.system(size: icon == nil || isOneLine ? 12 : 11, weight: item == selection ? .semibold : .regular))
                             .foregroundStyle(item == selection ? Palette.ink : Palette.dim)
                             .fixedSize()

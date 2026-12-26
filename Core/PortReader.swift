@@ -92,19 +92,14 @@ enum PortReader {
 
     /// Nil if it has no open port, or if it belongs to another user: macOS hides those.
     private static func listener(_ pid: Int32) -> PortProgram.Listener? {
-        let size = Int32(MemoryLayout<proc_fdinfo>.stride), needed = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
-        guard needed > 0 else { return nil }
-        var files = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(needed / size) + 16)
-        let filled = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &files, Int32(files.count) * size)
+        guard let files = descriptors(pid) else { return nil }
         var ports: [UInt16: Bool] = [:]
-        for file in files.prefix(Int(max(0, filled) / size)) where file.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
+        for file in files where file.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
             var socket = socket_fdinfo()
             guard proc_pidfdinfo(pid, file.proc_fd, PROC_PIDFDSOCKETINFO, &socket, Int32(MemoryLayout<socket_fdinfo>.size)) > 0,
                   socket.psi.soi_kind == Int32(SOCKINFO_TCP), socket.psi.soi_proto.pri_tcp.tcpsi_state == Int32(TSI_S_LISTEN) else { continue }
             let end = socket.psi.soi_proto.pri_tcp.tcpsi_ini
-            let address = end.insi_vflag & UInt8(INI_IPV4) != 0
-                ? withUnsafeBytes(of: end.insi_laddr.ina_46.i46a_addr4) { Array($0) } : withUnsafeBytes(of: end.insi_laddr.ina_6) { Array($0) }
-            let port = UInt16(bigEndian: UInt16(truncatingIfNeeded: end.insi_lport))
+            let (address, port) = addresses(end).local
             ports[port] = PortProgram.isThisMacOnly(address) && ports[port] != false
         }
         guard !ports.isEmpty, let info = info(pid) else { return nil }
@@ -112,18 +107,38 @@ enum PortReader {
                                     hasTerminal: info.e_tdev != UInt32.max, ports: ports)
     }
 
-    private static func info(_ pid: Int32) -> proc_bsdinfo? {
+    /// Files, sockets and the rest. Nil if macOS hides them.
+    static func descriptors(_ pid: Int32) -> [proc_fdinfo]? {
+        let size = Int32(MemoryLayout<proc_fdinfo>.stride), needed = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+        guard needed > 0 else { return nil }
+        var files = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(needed / size) + 16)
+        let filled = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &files, Int32(files.count) * size)
+        return Array(files.prefix(Int(max(0, filled) / size)))
+    }
+
+    typealias End = (address: [UInt8], port: UInt16)
+
+    /// Addresses of 4 or 16 bytes.
+    static func addresses(_ socket: in_sockinfo) -> (local: End, remote: End) {
+        let isIPv4 = socket.insi_vflag & UInt8(INI_IPV4) != 0
+        func port(_ value: Int32) -> UInt16 { UInt16(bigEndian: UInt16(truncatingIfNeeded: value)) }
+        let local = isIPv4 ? withUnsafeBytes(of: socket.insi_laddr.ina_46.i46a_addr4) { Array($0) } : withUnsafeBytes(of: socket.insi_laddr.ina_6) { Array($0) }
+        let remote = isIPv4 ? withUnsafeBytes(of: socket.insi_faddr.ina_46.i46a_addr4) { Array($0) } : withUnsafeBytes(of: socket.insi_faddr.ina_6) { Array($0) }
+        return ((local, port(socket.insi_lport)), (remote, port(socket.insi_fport)))
+    }
+
+    static func info(_ pid: Int32) -> proc_bsdinfo? {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size ? info : nil
     }
 
-    private static func started(_ info: proc_bsdinfo) -> Date {
+    static func started(_ info: proc_bsdinfo) -> Date {
         Date(timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1e6)
     }
 
     /// Only asks for the path. Looking inside could make macOS ask the user for access.
-    private static func folder(_ pid: Int32) -> String? {
+    static func folder(_ pid: Int32) -> String? {
         var paths = proc_vnodepathinfo()
         guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &paths, Int32(MemoryLayout<proc_vnodepathinfo>.size)) > 0 else { return nil }
         let path = withUnsafeBytes(of: paths.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }

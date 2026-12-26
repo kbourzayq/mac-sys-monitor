@@ -96,9 +96,9 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Opens from the Apps page or the right-click menu
 
 ## Version 17: Process details
-- [ ] Double-click a process for its full command, folder, parent, start time and graphs
-- [ ] Its open files and network connections
-- [ ] Who signed it: Apple, a known developer or nobody
+- [x] Double-click a process for its full command, folder, parent, start time and graphs
+- [x] Its open files and network connections
+- [x] Who signed it: Apple, a known developer or nobody
 
 ## Version 18: Diagnosis
 - [ ] "What is it doing?": records an app for a few seconds, then shows where it spends its time

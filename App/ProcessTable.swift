@@ -1,7 +1,6 @@
 import AppKit
 import MonitorCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// AppKit's own table: with a thousand rows, SwiftUI's takes twice the memory.
 struct ProcessTable: NSViewRepresentable {
@@ -10,6 +9,7 @@ struct ProcessTable: NSViewRepresentable {
     @Binding var sort: ProcessSort
     @Binding var selection: ProcessRow.ID?
     let actions: ProcessActions
+    let openDetails: (ProcessRow) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -33,16 +33,13 @@ struct ProcessTable: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
-        let outline = NSOutlineView()
+        let outline = ProcessOutline()
         private var table: ProcessTable
         private var top: [Item] = []
         private var items: [Int32: Item] = [:]
         /// By the user. Everything starts open.
         private var closed: Set<ProcessRow.ID> = []
         private var isUpdating = false
-        /// By app. Nil for one without an icon of its own.
-        private var icons: [String: NSImage?] = [:]
-        private let blank = NSWorkspace.shared.icon(for: .applicationBundle).pixels
 
         init(_ table: ProcessTable) {
             self.table = table
@@ -72,6 +69,9 @@ struct ProcessTable: NSViewRepresentable {
             outline.menu?.delegate = self
             outline.menu?.autoenablesItems = false
             outline.setAccessibilityLabel("Processes")
+            outline.target = self
+            outline.doubleAction = #selector(doubleClicked)
+            outline.onReturn = { [weak self] in self.map { $0.showDetails($0.outline.selectedRow) } }
         }
 
         func update(_ new: ProcessTable) {
@@ -120,30 +120,8 @@ struct ProcessTable: NSViewRepresentable {
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
             guard let id = tableColumn?.identifier, let column = ProcessSort.Column(rawValue: id.rawValue), let row = (item as? Item)?.row else { return nil }
             let cell = outline.makeView(withIdentifier: id, owner: nil) as? ProcessCell ?? ProcessCell(column)
-            cell.show(row, icon: column == .name ? icon(row) : nil)
+            cell.show(row, icon: column == .name ? ProcessIcons.shared.icon(row, in: table.tree.rows) : nil)
             return cell
-        }
-
-        /// Nil for command-line tools and services of macOS itself.
-        private func icon(_ row: ProcessRow) -> NSImage? {
-            if let icon = row.appPath.flatMap(icon) { return icon }
-            guard row.isService else { return nil }
-            // The nearest app above it.
-            var above = outline.parent(forItem: items[row.pid]) as? Item
-            while let item = above {
-                if let icon = item.row.appPath.flatMap(icon) { return icon }
-                above = outline.parent(forItem: item) as? Item
-            }
-            return nil
-        }
-
-        private func icon(_ path: String) -> NSImage? {
-            if let known = icons[path] { return known }
-            let icon = NSWorkspace.shared.icon(forFile: path)
-            // macOS gives a blank square to an app that has none.
-            let own = icon.pixels == blank ? nil : icon
-            icons[path] = .some(own)
-            return own
         }
 
         // MARK: What the user does
@@ -166,6 +144,13 @@ struct ProcessTable: NSViewRepresentable {
             change(item.row.id)
         }
 
+        @objc private func doubleClicked() { showDetails(outline.clickedRow) }
+
+        private func showDetails(_ index: Int) {
+            guard let row = (outline.item(atRow: index) as? Item)?.row, row.change != .ended else { return }
+            table.openDetails(row)
+        }
+
         func menuNeedsUpdate(_ menu: NSMenu) {
             menu.removeAllItems()
             guard let row = (outline.item(atRow: outline.clickedRow) as? Item)?.row, row.change != .ended else { return }
@@ -175,6 +160,8 @@ struct ProcessTable: NSViewRepresentable {
                 item.isEnabled = block == nil
                 menu.addItem(item)
             }
+            menu.addItem(ActionItem("Details") { [table] in table.openDetails(row) })
+            menu.addItem(.separator())
             add("Quit…", .quit, quitBlock)
             add("Force quit…", .forceQuit, quitBlock)
             row.isPaused ? add("Resume", .resume, quitBlock) : add("Pause…", .pause, pauseBlock)
@@ -185,6 +172,15 @@ struct ProcessTable: NSViewRepresentable {
                 }
             }
         }
+    }
+}
+
+final class ProcessOutline: NSOutlineView {
+    var onReturn: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        // Return, or Enter on a number pad.
+        [36, 76].contains(event.keyCode) ? onReturn?() : super.keyDown(with: event)
     }
 }
 
@@ -288,19 +284,6 @@ private final class ProcessCell: NSTableCellView {
         label.frame = NSRect(x: 23, y: y, width: width, height: height)
         let badgeHeight = ceil(badge.intrinsicContentSize.height)
         badge.frame = NSRect(x: label.frame.maxX + 8, y: (bounds.height - badgeHeight) / 2, width: badgeWidth, height: badgeHeight)
-    }
-}
-
-private extension NSImage {
-    /// As shown in a row, to tell two icons apart.
-    var pixels: Data? {
-        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                                            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-        draw(in: NSRect(x: 0, y: 0, width: 16, height: 16))
-        return bitmap.bitmapData.map { Data(bytes: $0, count: bitmap.bytesPerRow * 16) }
     }
 }
 

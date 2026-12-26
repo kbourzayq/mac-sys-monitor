@@ -14,6 +14,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     private var dashboard: NSWindow?
     private var analysis: NSWindow?
     private var processes: NSWindow?
+    private var details: [ProcessRow.ID: NSWindow] = [:]
     private var notch: NotchController?
     private var popoverClosedAt = 0.0
     private let layer = CALayer()
@@ -167,7 +168,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
 
     @objc private func showProcesses() {
         if processes == nil {
-            let window = window("Processes", ProcessesView(store: store))
+            let window = window("Processes", ProcessesView(store: store, openDetails: { [weak self] in self?.showDetails($0) }))
             window.styleMask.formUnion([.resizable, .miniaturizable])
             window.setContentSize(NSSize(width: 1000, height: 640))
             window.center()
@@ -175,6 +176,19 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
             store.isProcessesOpen = true
         }
         if let processes { show(processes) }
+    }
+
+    private func showDetails(_ row: ProcessRow) {
+        if let known = details[row.id] { return show(known) }
+        let rows = Dictionary((store.processes?.value ?? []).map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+        let window = window(row.name, ProcessDetailsView(row, store: store, icon: ProcessIcons.shared.icon(row, in: rows),
+                                                         openDetails: { [weak self] in self?.showDetails($0) }))
+        window.styleMask.formUnion([.resizable, .miniaturizable])
+        window.setContentSize(NSSize(width: 560, height: 500))
+        // Beside the one it was opened from, not on top of it.
+        if let front = NSApp.keyWindow { window.setFrameTopLeftPoint(NSPoint(x: front.frame.minX + 28, y: front.frame.maxY - 28)) }
+        details[row.id] = window
+        show(window)
     }
 
     private func showAnalysis() {
@@ -214,10 +228,13 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         case analysis: analysis = nil
         case processes:
             processes = nil
-            store.isProcessesOpen = false
-        default:
+            store.isProcessesOpen = !details.isEmpty
+        case dashboard:
             dashboard = nil
             store.isDashboardOpen = false
+        case let window:
+            details = details.filter { $0.value !== window }
+            store.isProcessesOpen = processes != nil || !details.isEmpty
         }
     }
 

@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ProcessesView: View {
     let store: Store
+    let openDetails: (ProcessRow) -> Void
     @State private var layout = Layout.tree
     @State private var search = ""
     @State private var sort = ProcessSort()
@@ -30,7 +31,7 @@ struct ProcessesView: View {
                 .disabled(selected == nil)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            ProcessTable(tree: tree, isSearching: !search.isEmpty, sort: $sort, selection: $selection, actions: actions)
+            ProcessTable(tree: tree, isSearching: !search.isEmpty, sort: $sort, selection: $selection, actions: actions, openDetails: openDetails)
                 .overlay { message(tree) }
             Palette.line.frame(height: 1)
             HStack {
