@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mac Sys Monitor: see what is slowing down your Mac</title>
+<meta name="description" content="A free, open source system monitor for the Mac menu bar. When something spikes, it names the app.">
+<link rel="canonical" href="https://kbourzayq.github.io/mac-sys-monitor/">
+<meta property="og:title" content="See what is slowing down your Mac">
+<meta property="og:description" content="A free, open source system monitor for the Mac menu bar. When something spikes, it names the app.">
+<meta property="og:image" content="https://kbourzayq.github.io/mac-sys-monitor/page/dashboard.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="page/icon.png">
+<style>
+:root {
+  --page: #eff0f0; --card: #f9f9f9; --raised: #e4e6e6; --line: rgba(24,28,30,.1);
+  --text: #16191a; --second: #4a5154; --muted: #646b6e; --accent: #2458b8; --bar: #1c2022; --bar-text: #eceeee;
+  --ease: cubic-bezier(.22,1,.36,1);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; margin: 0 }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; -webkit-text-size-adjust: 100% }
+body { font: 400 17px/28px var(--sans); color: var(--second); background: var(--page); -webkit-font-smoothing: antialiased }
+img { display: block; max-width: 100%; height: auto }
+a { color: inherit; text-underline-offset: 4px; text-decoration-color: rgba(24,28,30,.3) }
+a:hover { text-decoration-color: currentColor }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px }
+p { text-wrap: pretty }
+h1, h2, h3 { color: var(--text); font-weight: 500; text-wrap: balance }
+h1 { font-size: 64px; line-height: 68px; letter-spacing: -.03em }
+h2 { font-size: 40px; line-height: 44px; letter-spacing: -.02em }
+h3 { font-size: 17px; line-height: 24px }
+.wrap { width: min(1200px, 100% - 64px); margin-inline: auto }
+
+/* The navigation is a menu bar */
+.bar { position: sticky; top: 0; z-index: 3; background: var(--bar); color: var(--bar-text); font-size: 14px; line-height: 20px }
+.bar .wrap { height: 44px; display: flex; align-items: center; gap: 24px }
+.bar a { text-decoration: none; color: #b4babc; transition: color 150ms var(--ease) }
+.bar a:hover { color: var(--bar-text) }
+.bar .name { display: flex; align-items: center; gap: 8px; color: var(--bar-text); font-weight: 600 }
+.bar :focus-visible { outline-color: #9cc0ff }
+.item { margin-left: auto; display: flex; gap: 12px; height: 28px; padding: 0 12px; align-items: center; border-radius: 6px; font-variant-numeric: tabular-nums; font-weight: 500; transition: background-color 150ms var(--ease) }
+.item:hover, .item[aria-expanded=true] { background: rgba(255,255,255,.14) }
+.item span { display: flex; align-items: center; gap: 6px }
+.item svg { width: 16px; height: 16px; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round }
+
+/* Hero */
+.hero { display: grid; grid-template-columns: minmax(0,1fr) 392px; gap: 80px; min-height: min(780px, 100vh - 44px) }
+.hero .words { align-self: center; padding: 64px 0 96px }
+.hero p { margin-top: 24px; max-width: 34rem; font-size: 20px; line-height: 30px }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px }
+.button { display: inline-flex; align-items: center; height: 48px; padding: 0 20px; border-radius: 10px; font-size: 16px; font-weight: 500; text-decoration: none; background: var(--text); color: #fff; transition: background-color 150ms var(--ease), transform 150ms var(--ease) }
+.button:hover { background: #30363a } .button:active { transform: scale(.98) }
+.button.quiet { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line) } .button.quiet:hover { background: var(--raised) }
+.hero .needs { font-size: 14px; line-height: 20px; color: var(--muted) }
+.drop { position: relative; min-height: 720px; padding-top: 12px }
+.panel { position: relative; transform-origin: 82% 0; transition: opacity 200ms var(--ease), transform 200ms var(--ease) }
+.panel.closed { opacity: 0; transform: translateY(-8px) scale(.98); visibility: hidden }
+.panel::before { content: ""; position: absolute; top: -8px; right: 60px; border: 10px solid transparent; border-top: 0; border-bottom: 9px solid #263340 }
+.panel img { width: 100%; border-radius: 21px; box-shadow: 0 24px 56px rgba(16,24,28,.28), 0 2px 6px rgba(16,24,28,.2) }
+.tabs button { position: absolute; top: 12px; height: 41px; border-radius: 8px; transition: background-color 150ms var(--ease) }
+.tabs button:hover { background: rgba(255,255,255,.1) } .tabs :focus-visible { outline-color: #9cc0ff }
+.hero .caption { margin-top: 20px; font-size: 14px; line-height: 20px; color: var(--muted) }
+
+section { padding: 112px 0 0 }
+/* The corners of a real window, at any size */
+.shot { border-radius: 2% / 2.8%; box-shadow: 0 24px 56px rgba(16,24,28,.2), 0 2px 6px rgba(16,24,28,.16) }
+.wide .shot { width: 100% }
+.lead { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; align-items: end; margin-bottom: 48px }
+
+/* Questions beside a window that runs off the page */
+.ask { overflow-x: clip; padding-bottom: 56px }
+.ask .wrap { display: grid; grid-template-columns: 400px minmax(0,1fr); gap: 64px; align-items: center }
+.ask .shot { width: 960px; max-width: none }
+dl.questions { margin-top: 32px; border-top: 1px solid var(--line) }
+dl.questions div { padding: 16px 0; border-bottom: 1px solid var(--line) }
+dt { color: var(--text); font-weight: 500; line-height: 24px }
+dd { font-size: 15px; line-height: 24px }
+
+.disk { padding-top: 56px }
+.disk .wrap { display: grid; grid-template-columns: minmax(0,1fr) 360px; gap: 64px; align-items: center }
+.disk p { margin-top: 20px }
+
+/* What it can't know, and what leaves the Mac */
+.honest .wrap { display: grid; grid-template-columns: 7fr 5fr; gap: 80px; align-items: start }
+.honest h2 { font-size: 32px; line-height: 38px }
+.honest p { margin-top: 16px }
+table { width: 100%; margin-top: 32px; border-collapse: collapse; font-size: 15px; line-height: 20px }
+th, td { text-align: left; padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; font-weight: 400 }
+thead th { font-size: 13px; color: var(--muted); padding-top: 0 }
+tbody th { color: var(--text); font-weight: 500; white-space: nowrap }
+td:last-child { padding-right: 0; color: var(--text); font-variant-numeric: tabular-nums }
+td .why { display: block; color: var(--second) }
+
+.install { margin-top: 112px; padding: 96px 0; background: var(--bar); color: #b4babc }
+.install h2 { color: var(--bar-text) }
+.install .wrap { display: grid; grid-template-columns: minmax(0,1fr); gap: 40px }
+.command { display: flex; align-items: center; gap: 16px; padding: 12px 12px 12px 24px; background: #111415; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) }
+.command code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font: 400 15px/24px var(--mono); color: var(--bar-text); padding: 8px 0 }
+.command button { flex: none; width: 84px; height: 40px; border-radius: 8px; background: var(--bar-text); color: #16191a; font-size: 15px; font-weight: 500; transition: background-color 150ms var(--ease), transform 150ms var(--ease) }
+.command button:hover { background: #fff } .command button:active { transform: scale(.98) }
+.install :focus-visible { outline-color: #9cc0ff }
+.notes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; font-size: 15px; line-height: 24px }
+.notes h3 { color: var(--bar-text); margin-bottom: 8px }
+.notes a, footer a { text-decoration-color: rgba(255,255,255,.35) }
+footer { background: var(--bar); color: #9aa1a4; font-size: 14px; line-height: 20px }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 24px 0 40px; border-top: 1px solid rgba(255,255,255,.1) }
+footer span { margin-right: auto }
+
+@media (max-width: 1080px) {
+  h1 { font-size: 52px; line-height: 56px }
+  .hero { gap: 48px }
+  .ask .wrap, .disk .wrap, .honest .wrap, .lead { grid-template-columns: minmax(0,1fr); gap: 40px }
+  .lead { gap: 16px } .lead p, .disk p { max-width: 40rem }
+  .disk .words { order: -1 }
+}
+@media (max-width: 860px) {
+  .wrap { width: calc(100% - 40px) }
+  .bar .link { display: none }
+  h1 { font-size: 40px; line-height: 44px } h2, .honest h2 { font-size: 30px; line-height: 36px }
+  .hero { grid-template-columns: minmax(0,1fr); gap: 0 } .hero .words { padding: 56px 0 40px }
+  .hero p { font-size: 18px; line-height: 28px }
+  .drop { width: min(392px, 100%); margin-inline: auto; min-height: 0 }
+  .panel::before { display: none }
+  .tabs button { top: 3.1cqw; height: 10.6cqw } .panel { container-type: inline-size }
+  section { padding-top: 80px } .ask { padding-bottom: 40px } .disk { padding-top: 40px }
+  .ask .shot { width: 760px } .notes { grid-template-columns: 1fr; gap: 32px }
+  .install { margin-top: 80px; padding: 64px 0 } .wide { overflow-x: auto; margin-inline: -20px; padding: 0 20px 40px } .wide .shot { width: 720px; max-width: none }
+  .command { flex-wrap: wrap; padding: 16px } .command code { flex-basis: 100% } .command button { width: 100%; height: 44px }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important } }
+</style>
+</head>
+<body>
+<header class="bar"><nav class="wrap" aria-label="Main">
+  <a class="name" href="#top"><img src="page/icon.png" width="20" height="20" alt="">Mac Sys Monitor</a>
+  <a class="link" href="#spikes">Dashboard</a>
+  <a class="link" href="#processes">Processes</a>
+  <a class="link" href="#disk">Disk</a>
+  <a class="link" href="#privacy">Privacy</a>
+  <a class="link" href="https://github.com/kbourzayq/mac-sys-monitor">GitHub</a>
+  <button class="item" aria-expanded="true" aria-controls="panel" aria-label="Example: CPU 24%, memory 57%. Show or hide the panel">
+    <span><svg viewBox="0 0 16 16" stroke="#6ea2f7"><rect x="3.5" y="3.5" width="9" height="9" rx="2"/><path d="M6.5 6.5h3v3h-3zM6 1.5v2M10 1.5v2M6 12.5v2M10 12.5v2M1.5 6h2M1.5 10h2M12.5 6h2M12.5 10h2"/></svg>24%</span>
+    <span><svg viewBox="0 0 16 16" stroke="#35b69b"><rect x="1.5" y="4" width="13" height="7" rx="1.5"/><path d="M4 11v2M8 11v2M12 11v2"/></svg>57%</span>
+  </button>
+</nav></header>
+
+<main id="top">
+<div class="wrap hero">
+  <div class="words">
+    <h1>See what is slowing down your Mac</h1>
+    <p>Mac Sys Monitor lives in your menu bar and watches the processor, memory, heat, network, disk and battery. When something spikes, it names the app.</p>
+    <div class="actions"><a class="button" href="#install">Install the beta</a><a class="button quiet" href="https://github.com/kbourzayq/mac-sys-monitor">Read the code</a></div>
+    <p class="needs">Free and open source. For Apple Silicon, macOS 14 or later</p>
+  </div>
+  <div class="drop">
+    <div class="panel" id="panel">
+      <img id="page" src="page/system.jpg" width="784" height="1316" alt="">
+      <div class="tabs" role="group" aria-label="Pages of the panel"></div>
+      <p class="caption">The real app with example data. Its tabs work here too</p>
+    </div>
+  </div>
+</div>
+
+<section id="spikes"><div class="wrap">
+  <div class="lead"><h2>Your Mac got loud ten minutes ago. Find out why</h2>
+  <p>The Dashboard keeps the last 24 hours. Click a spike and it lists the apps that were working at that moment. If the Mac was asleep, the chart leaves a gap and says so.</p></div>
+  <div class="wide"><img class="shot" src="page/dashboard.jpg" width="1720" height="1288" loading="lazy" alt="The Dashboard with six charts. A click on a CPU spike shows that Xcode used most of the processor"></div>
+</div></section>
+
+<section class="ask" id="processes"><div class="wrap">
+  <div><h2>Every process, and what it is up to</h2>
+  <dl class="questions">
+    <div><dt>Who is using port 3000?</dt><dd>Type a port, a file or a folder to find the process</dd></div>
+    <div><dt>What is it doing?</dt><dd>Record it for 3 seconds to see where its time goes</dd></div>
+    <div><dt>Who made it?</dt><dd>Apple, a known developer or nobody</dd></div>
+    <div><dt>What starts by itself?</dt><dd>All background items, including the broken ones</dd></div>
+  </dl></div>
+  <img class="shot" src="page/processes.jpg" width="2120" height="1284" loading="lazy" alt="The Processes window, a tree of processes with their processor, memory, disk and energy use">
+</div></section>
+
+<section class="disk" id="disk"><div class="wrap">
+  <img class="shot" src="page/cleanup.jpg" width="1920" height="1284" loading="lazy" alt="Disk cleanup, with three items ticked by the user and their sizes">
+  <div class="words"><h2>Get space back without the gamble</h2>
+  <p>It finds build files, caches, old downloads and duplicates. Nothing is ticked for you, and what you choose goes to the Trash, so you can undo it.</p></div>
+</div></section>
+
+<section class="honest" id="privacy"><div class="wrap">
+  <div><h2>When it doesn’t know, it shows a dash</h2>
+  <p>Some readings depend on your Mac and its version of macOS. A missing one says why. It is never shown as zero.</p>
+  <table><thead><tr><th scope="col">Reading</th><th scope="col">Where it comes from</th><th scope="col">Now</th></tr></thead><tbody>
+    <tr><th scope="row">CPU</th><td>macOS processor counters</td><td>24%</td></tr>
+    <tr><th scope="row">Temperature</th><td>Sensor chip, undocumented</td><td>54°</td></tr>
+    <tr><th scope="row">CPU power</th><td>macOS energy counters, undocumented</td><td>—<span class="why">macOS 27 stopped updating it</span></td></tr>
+  </tbody></table></div>
+  <div><h2>What leaves your Mac</h2>
+  <p>One request. While the Network page is open, the app asks icanhazip.com for your public IP address.</p>
+  <p>There is no account and no tracking. Readings stay in memory and are gone when you quit. Only your settings are saved.</p></div>
+</div></section>
+
+<section class="install" id="install"><div class="wrap">
+  <h2>Paste one line in Terminal</h2>
+  <div class="command"><code id="line" tabindex="0">curl -fsSL https://raw.githubusercontent.com/kbourzayq/mac-sys-monitor/main/install.sh | bash</code><button id="copy">Copy</button></div>
+  <div class="notes">
+    <div><h3>What the line does</h3><p>It downloads the latest version, checks the file, puts the app in Applications and opens it. Run it again to update. <a href="https://github.com/kbourzayq/mac-sys-monitor/blob/main/install.sh">Read the script</a></p></div>
+    <div><h3>It is a beta</h3><p>So far it has only run on one Mac, an M5 with macOS 27. Sensors may differ on yours. <a href="https://github.com/kbourzayq/mac-sys-monitor/issues">Report a problem</a></p></div>
+    <div><h3>Not checked by Apple</h3><p>The app has no Apple developer certificate, so Apple hasn’t scanned it. All of its code is public, and you can build it yourself.</p></div>
+  </div>
+</div></section>
+</main>
+<footer><div class="wrap"><span>Mac Sys Monitor, MIT licence</span><a href="https://github.com/kbourzayq/mac-sys-monitor">GitHub</a><a href="https://github.com/kbourzayq/mac-sys-monitor/releases">Versions</a><a href="https://github.com/kbourzayq/mac-sys-monitor/blob/main/ROADMAP.md">Roadmap</a></div></footer>
+
+<script>
+const pages = [
+  // name, left and right edge of its tab in the picture, height, description
+  ["system", 32, 130, 1316, "System page: CPU 24%, each core, memory 13.6 of 24 GB, thermal state normal"],
+  ["apps", 130, 197, 808, "Apps page: top apps by processor use, and what keeps the Mac awake"],
+  ["sensors", 200, 300, 916, "Sensors page: chip 54 degrees, two fans, 26.5 watts for the whole Mac"],
+  ["network", 303, 403, 1342, "Network page: speeds, Wi-Fi quality, addresses and top apps"],
+  ["disk", 406, 477, 592, "Disk page: 212 GB free, and what fills the rest"],
+  ["battery", 480, 565, 992, "Battery page: 68%, charging, 94% maximum capacity after 147 cycles"],
+  ["dev", 568, 640, 872, "Dev page: ports in use, with one forgotten server"]]
+const picture = document.getElementById("page"), tabs = document.querySelector(".tabs"), item = document.querySelector(".item")
+function show(name) {
+  const page = pages.find(p => p[0] === name)
+  picture.src = `page/${name}.jpg`; picture.height = page[3]; picture.alt = page[4]
+  for (const b of tabs.children) b.setAttribute("aria-pressed", b.dataset.page === name)
+}
+for (const [name, left, right] of pages) {
+  const b = document.createElement("button")
+  b.dataset.page = name; b.setAttribute("aria-label", name[0].toUpperCase() + name.slice(1))
+  b.style.left = left / 7.75 + "%"; b.style.width = (right - left) / 7.75 + "%"
+  b.onclick = () => show(name); tabs.append(b)
+}
+show("system")
+addEventListener("load", () => pages.forEach(p => { new Image().src = `page/${p[0]}.jpg` }))
+item.onclick = () => {
+  const isOpen = document.getElementById("panel").classList.toggle("closed") === false
+  item.setAttribute("aria-expanded", isOpen)
+  if (isOpen && scrollY > 200) scrollTo({ top: 0 })
+}
+document.getElementById("copy").onclick = async e => {
+  const line = document.getElementById("line")
+  try { await navigator.clipboard.writeText(line.textContent); e.target.textContent = "Copied" }
+  catch { getSelection().selectAllChildren(line); e.target.textContent = "Selected" }
+  setTimeout(() => { e.target.textContent = "Copy" }, 2000)
+}
+</script>
+</body>
+</html>

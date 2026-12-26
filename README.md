@@ -2,7 +2,7 @@
 
 See what your Mac is doing, from the menu bar or the notch: CPU, memory, apps, temperature, fans, power, network, disk and battery.
 
-It is a native app written in Swift, with no third-party packages, no account and no tracking.
+It is a native app written in Swift, with no third-party packages, no account and no tracking. See it on [its web page](https://kbourzayq.github.io/mac-sys-monitor/).
 
 > **Beta.** So far it has only run on one Mac: an Apple M5 with macOS 27. Reports from other Macs are welcome.
 
