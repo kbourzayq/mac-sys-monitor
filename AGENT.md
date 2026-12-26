@@ -13,7 +13,7 @@ Build and install the app, or update it. This quits the running app and replaces
 ./Scripts/install.sh
 ```
 
-Build the files for a GitHub release (zip and checksum, in `build/release`), then try the installer that users run, `install.sh`, with them. Neither publishes anything:
+Build the files for a GitHub release (zip and checksum, in `build/release`), then try the installer that users run, `install.sh`, with them. Neither publishes anything. GitHub runs the same scripts, see `.github/workflows/release.yml`:
 
 ```bash
 ./Scripts/package.sh && ./Scripts/test-install.sh
@@ -52,7 +52,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test -projec
 - **VoiceOver.** Every control and reading has words, and a warning is never shown by colour alone.
 - **Cleanup deletes real files.** Test it only on temporary folders you made.
 - **Admin mode stops real processes.** Test it only on processes you started, never on macOS's or the user's.
-- There is no GitHub remote. Don't create one, and don't push, unless asked.
+- **Merging into `main` publishes.** On GitHub, each merge that changes the app becomes a new version that users can install. Work on a branch, open a pull request, and never merge without a clear yes.
+- There is no GitHub remote yet. Don't create one, and don't push, unless asked.
 
 ## Workflow
 
@@ -66,7 +67,7 @@ Work in small versions. The user decides at two points in each one: after the dr
 5. **Check.** Run all tests. Look at every screen the change touches, in light and dark. Use real data, and compare the cost at rest with the previous version.
 6. **Install.** Run the install script. Say what to try, and what you couldn't test.
    **Stop. Wait for a yes such as "Yes, save it".** If the user reports a problem, reproduce it, fix the cause and return to step 5.
-7. **Save.** Tick the roadmap, update the notes and make one commit. Never commit before the yes.
+7. **Save.** Tick the roadmap, update the notes and make one commit. Never commit before the yes. Once the project is on GitHub, that commit goes in a pull request, and merging it needs its own yes.
 
 Throughout:
 

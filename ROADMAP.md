@@ -118,6 +118,8 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] A permanent app ID
 - [x] The finished app as a download, with a checksum
 - [ ] One `curl` line installs or updates it, without Xcode
+- [ ] A pull request is checked automatically, and publishes nothing
+- [ ] Each merge into `main` that changes the app publishes a new version by itself
 - [ ] Tried on another Mac before it goes public
 
 ## In every version

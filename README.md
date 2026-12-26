@@ -76,6 +76,8 @@ Without an Apple developer certificate, another program running under your accou
 - [NOTES.md](NOTES.md): where each reading comes from, and the macOS traps
 - [ROADMAP.md](ROADMAP.md): what is done and what comes next
 
+Changes are welcome as pull requests. GitHub checks each one, and every merge that changes the app becomes a new version.
+
 ## Licence
 
 [MIT](LICENSE)

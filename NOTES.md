@@ -298,6 +298,9 @@ Budget at rest, 2 s refresh: **under 0.3 % and 40 MB**.
 - `curl` doesn't mark files as downloaded, so `install.sh` avoids the block a browser download gets. The app has no certificate.
 - macOS refuses changes inside an app that is running ("Operation not permitted"): close it, then replace it whole.
 - `install.sh` uses GitHub's `releases/latest`, which skips releases marked as pre-release.
+- The pipeline uses GitHub's `xcode-27` Mac with Xcode 27.3, the version used here. When Xcode changes here, change `DEVELOPER_DIR` in `release.yml` too.
+- Version numbers: the first two are in `project.yml`, the third counts up from the Git tags. Only changes to `App/`, `Core/`, `Helper/`, `project.yml` or `Scripts/package.sh` make a release.
+- To withdraw a bad version, mark the previous release as "latest" on GitHub: `install.sh` then offers that one.
 - Launch at login (`SMAppService.mainApp`) registers whichever copy is running: install to `/Applications` first.
 - Menu bar apps must call `NSApp.activate()` and make their window key to come forward.
 - System green and orange are too pale on light backgrounds. Use darker ones in light mode, such as `#13692C` and `#8F4700`.

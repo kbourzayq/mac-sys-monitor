@@ -12,7 +12,8 @@ settings:
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
     GENERATE_INFOPLIST_FILE: YES
-    MARKETING_VERSION: "1.0"
+    # Two numbers: the release adds the third. See Scripts/next-version.sh.
+    MARKETING_VERSION: "0.9"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   MacSysMonitor:
