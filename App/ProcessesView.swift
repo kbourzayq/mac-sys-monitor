@@ -1,5 +1,6 @@
 import AppKit
 import MonitorCore
+import ServiceManagement
 import SwiftUI
 
 struct ProcessesView: View {
@@ -15,15 +16,18 @@ struct ProcessesView: View {
     @State private var target = ""
     @State private var found = UseTable.Search.none
     @State private var looking = 0
+    @State private var startupItems: StartupList?
+    @State private var startupSearch = ""
+    @State private var showsApple = false
 
-    private enum Layout: String, CaseIterable { case tree = "Tree", list = "List", timeline = "Timeline", uses = "Who uses it?" }
+    private enum Layout: String, CaseIterable { case tree = "Tree", list = "List", timeline = "Timeline", uses = "Who uses it?", startup = "Startup" }
 
     var body: some View {
         let rows = store.processes?.value ?? []
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Segments(selection: $layout).frame(width: 330)
-                if layout == .uses { useControls } else {
+                Segments(selection: $layout).frame(width: 390)
+                if layout == .uses { useControls } else if layout == .startup { startupControls } else {
                     TextField("Name, ID or user", text: $search).textFieldStyle(.roundedBorder).frame(width: 240).accessibilityLabel("Search processes")
                     Spacer()
                     if layout == .timeline { Button("Clear") { store.clearTimeline() }.disabled(store.timeline.isEmpty) } else { controls(rows) }
@@ -35,9 +39,10 @@ struct ProcessesView: View {
             case .tree, .list: processes(rows)
             case .timeline: timeline(rows)
             case .uses: uses(rows)
+            case .startup: startup(rows)
             }
         }
-        .frame(minWidth: 860, minHeight: 360)
+        .frame(minWidth: 900, minHeight: 360)
         .font(.system(size: 13))
         .monospacedDigit()
         .foregroundStyle(Palette.ink)
@@ -65,10 +70,10 @@ struct ProcessesView: View {
         foot(count(rows, tree), "“—” and “≈”: macOS hides these from normal users. Memory with ≈ is measured another way.")
     }
 
-    @ViewBuilder private func foot(_ left: String, _ right: String) -> some View {
+    @ViewBuilder private func foot(_ left: String, _ right: String, isWarning: Bool = false) -> some View {
         Palette.line.frame(height: 1)
         HStack {
-            Text(left)
+            Text(left).fontWeight(isWarning ? .semibold : .regular).foregroundStyle(isWarning ? Palette.warning : Palette.dim)
             Spacer()
             Text(right)
         }
@@ -92,7 +97,7 @@ struct ProcessesView: View {
     // MARK: Who uses it
 
     @ViewBuilder private var useControls: some View {
-        TextField("File, folder or port", text: $target).textFieldStyle(.roundedBorder).frame(width: 320).onSubmit { looking += 1 }
+        TextField("File, folder or port", text: $target).textFieldStyle(.roundedBorder).frame(width: 260).onSubmit { looking += 1 }
         Button("Choose…", action: choose)
         Spacer()
         Button("Look again") { looking += 1 }.disabled(target.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -104,6 +109,35 @@ struct ProcessesView: View {
             let count = Set(lines.map(\.row.pid)).count
             foot(count == 1 ? "1 process" : "\(count.formatted()) processes",
                  isPort ? "For ports, macOS names system processes too." : "Files of system processes are hidden, so one of them may use it too.")
+        }
+    }
+
+    // MARK: Startup
+
+    @ViewBuilder private var startupControls: some View {
+        TextField("Name or signer", text: $startupSearch).textFieldStyle(.roundedBorder).frame(width: 170).accessibilityLabel("Search startup items")
+        Toggle("Show Apple’s own", isOn: $showsApple)
+        Spacer()
+        Button("Open Login Items…") { SMAppService.openSystemSettingsLoginItems() }.help("Opens System Settings, where you can switch items off")
+    }
+
+    @ViewBuilder private func startup(_ rows: [ProcessRow]) -> some View {
+        let search = startupSearch.trimmingCharacters(in: .whitespaces), all = StartupTable.shown(startupItems, showsApple: showsApple).count
+        let lines = StartupTable.lines(startupItems, showsApple: showsApple, search: search, rows), running = lines.count { $0.row != nil }
+        StartupTable(list: startupItems, search: search, showsApple: showsApple, menu: menu(rows))
+            .task {
+                // Kept while this view is open, so signatures are checked once.
+                let reader = StartupReader()
+                while !Task.isCancelled {
+                    startupItems = await reader.read()
+                    try? await Task.sleep(for: .seconds(10))
+                }
+            }
+        let count = search.isEmpty ? "\(all.formatted()) \(all == 1 ? "item" : "items"), \(running) running" : "\(lines.count.formatted()) of \(all.formatted()) items"
+        if let problem = startupItems?.problems.first {
+            foot("⚠ \(problem)", count, isWarning: true)
+        } else {
+            foot(startupItems == nil ? "" : count, "To switch one off, open Login Items.")
         }
     }
 

@@ -167,7 +167,7 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Cost, Release: about 2.4 % of one core with the page open (10 s). At rest just after launch 0.15 and 0.20 % (20 s each), 14 MB. Version 13 read 0.43 % and 54 MB after 12 hours of running: measure a long run again.
 - Checked with Node, `npm run` and Python. Not seen yet: Docker, tmux, tools that restart a server, the page in the notch.
 
-## Processes (Versions 16 to 18, and checks for Versions 19 and 20)
+## Processes (Versions 16 to 19, and checks for Version 20)
 - Without admin rights, `proc_pidinfo` and `proc_pid_rusage` answered for all 658 of the user's processes and none of the 345 others. Those give only path, parent and user (`proc_pidpath`, `PROC_PIDT_SHORTBSDINFO`).
 - `/bin/ps` runs as root, so it also gives CPU, memory and start time for the others: 11 ms for all. Its memory is `rss`, not the footprint we show elsewhere: never mix the two without saying so.
 - Cost of one read of 1,000 processes, in CPU time: 8 ms for our own calls, 40 ms with `ps` included.
@@ -202,6 +202,15 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - macOS kills a copy of its own tools, such as `/bin/sleep`, unless it is signed again: tests need `codesign -f -s -`.
 - Cost, Release, windows open, side by side with Version 17: the tree is the same (about 5 %), the timeline 6.2 % of one core. The timeline takes 75 to 100 MB, mostly SwiftUI's `Table`, and didn't grow in 90 s with 14 new processes a second. Closed again: 0.34 % and 40 MB.
 - Started and ended: a list every 2 s saw 2 of 100 processes that lived 20 ms. `kqueue` with `NOTE_FORK`, then listing the processes, saw all of them, and all 100 runs of `/usr/bin/true`, for 38 ms of CPU or less. `NOTE_EXITSTATUS` gives the exit code, even for a process we didn't start. Works for 662 of 672 own processes and 1 of 346 others.
+- What starts by itself, tried for Version 19 from a small app of its own, without admin rights: every `.plist` in the five `LaunchAgents` and `LaunchDaemons` folders could be read, 916 of Apple's in 0.12 s and 5 others. `RunAtLoad`, `KeepAlive`, `StartInterval`, `StartCalendarInterval`, `WatchPaths` and the like say when each starts.
+- Helpers inside apps are in `Contents/Library/LoginItems`, `LaunchAgents` and `LaunchDaemons`: 4 in 43 apps, 3 ms.
+- Running or not: `launchctl print gui/UID` and `launchctl print system`, about 75 ms each. Switched on or off: `launchctl print-disabled`, and `SMAppService.statusForLegacyPlist(at:)` for the folders.
+- The "Open at Login" list: `LSSharedFileList`, deprecated but still answering (1 item here), so look it up with `dlsym` to avoid the warning. The full database, `/private/var/db/com.apple.backgroundtaskmanagement`, is closed. Not tried: `sfltool dumpbtm`, as it may ask for a password.
+- An app that adds itself with `SMAppService.mainApp` does show in that list: seen with this app's own switch. It isn't in `launchctl`.
+- A helper inside an app starts only if the app switched it on, so list it only when launchd knows its label. Daemons inside apps are left out: none to test with.
+- An item that runs `/bin/sh` or another tool of macOS has Apple's signature whatever it does, so don't show that as its signer.
+- Cost of the Startup view, Release, read again every 10 s: 1.8 % of one core, 2.9 % with Apple's 915 items (36 s each, both at once), 57 to 65 MB. At rest just after launch: 0.30 and 0.40 % (20 s each), 15 MB, so still above the limit.
+- Signature of a file that isn't running: 7 to 62 ms each, too slow for all of Apple's at once. One daemon's file can't be read by normal users.
 - Not tried: anything with admin rights. The app has no developer certificate, so test how a helper can be installed, and how it can recognise our app, first.
 
 ## SMC (temperatures and fans, read-only)

@@ -155,13 +155,14 @@ enum ProcessDetailsReader {
 
     // MARK: Signature
 
+    // Without the first one, a check could ask Apple's servers: kSecCSNoNetworkAccess, which Swift doesn't see.
+    private static let offline = SecCSFlags(rawValue: 1 << 29)
+    // Resources can be thousands of files.
+    private static let fileOnly = SecCSFlags(rawValue: 1 << 29 | kSecCSDoNotValidateResources)
+
     /// Up to 0.1 s, as it reads the program's file.
     static func signer(_ pid: Int32) async -> Reading<Signer> {
-        // Without this, a check could ask Apple's servers.
-        let offline = SecCSFlags(rawValue: 1 << 29) // kSecCSNoNetworkAccess, which Swift doesn't see.
-        // Resources can be thousands of files.
-        let fileOnly = SecCSFlags(rawValue: offline.rawValue | kSecCSDoNotValidateResources)
-        var running: SecCode?, file: SecStaticCode?, details: CFDictionary?
+        var running: SecCode?, file: SecStaticCode?
         guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &running) == errSecSuccess, let running else {
             return .unavailable("macOS could not check it")
         }
@@ -174,18 +175,31 @@ enum ProcessDetailsReader {
         }
         guard SecCodeCopyStaticCode(running, [], &file) == errSecSuccess, let file else { return .unavailable("macOS could not find its file") }
         // macOS doesn't look at the file again while it runs, so a changed one shows only here.
+        return signer(file) { SecCodeCheckValidity(running, offline, $0) == errSecSuccess }
+    }
+
+    /// Of a program that may not be running.
+    static func signer(file path: String) -> Reading<Signer> {
+        var file: SecStaticCode?
+        guard access(path, R_OK) == 0 else { return .unavailable("Only administrators can read it") }
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &file) == errSecSuccess, let file else { return .unavailable("macOS could not check its file") }
+        return signer(file) { SecStaticCodeCheckValidity(file, fileOnly, $0) == errSecSuccess }
+    }
+
+    private static func signer(_ file: SecStaticCode, _ check: (SecRequirement) -> Bool) -> Reading<Signer> {
         switch SecStaticCodeCheckValidity(file, fileOnly, nil) {
         case errSecSuccess: break
+        case errSecCSUnsigned: return .value(.nobody)
         case errSecCSSignatureFailed: return .value(.mismatch)
         default: return .unavailable("macOS could not check its file")
         }
         func meets(_ text: String) -> Bool {
             var requirement: SecRequirement?
-            guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess, let requirement else { return false }
-            return SecCodeCheckValidity(running, offline, requirement) == errSecSuccess
+            return SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess && requirement.map(check) == true
         }
         if meets("anchor apple") { return .value(.apple) }
         if meets("anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.9] exists") { return .value(.appStore) }
+        var details: CFDictionary?
         guard SecCodeCopySigningInformation(file, SecCSFlags(rawValue: kSecCSSigningInformation), &details) == errSecSuccess,
               let details = details as? [String: Any] else { return .unavailable("macOS could not read its signature") }
         guard let certificate = (details[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first else { return .value(.nobody) }

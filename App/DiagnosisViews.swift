@@ -100,7 +100,7 @@ struct ProcessMenu {
     func row(_ pid: Int32) -> ProcessRow? { rows.first { $0.pid == pid && $0.change != .ended } }
     @MainActor func open(_ row: ProcessRow?) { if let row { openDetails(row) } }
 
-    @MainActor @ViewBuilder func items(_ row: ProcessRow?) -> some View {
+    @MainActor @ViewBuilder func items(_ row: ProcessRow?, none: String = "It has ended") -> some View {
         if let row {
             let quitBlock = ProcessControl.quitBlock(row), pauseBlock = ProcessControl.pauseBlock(row)
             Button("Details") { openDetails(row) }
@@ -118,14 +118,14 @@ struct ProcessMenu {
                 Text(block.reason)
             }
         } else {
-            Text("It has ended")
+            Text(none)
         }
     }
 
     @MainActor private func run(_ action: ProcessActions.Action, _ row: ProcessRow) { actions.run(action, on: row, in: ProcessTree(rows, isTree: true)) }
 }
 
-private struct ProcessName: View {
+struct ProcessName: View {
     let name, path: String
     let icon: NSImage?
 
@@ -142,7 +142,7 @@ private struct ProcessName: View {
     }
 }
 
-private struct TableMessage: View {
+struct TableMessage: View {
     let title, text: String
     let isWarning: Bool
 
@@ -157,7 +157,7 @@ private struct TableMessage: View {
     }
 }
 
-private extension View {
+extension View {
     func processTable() -> some View {
         tableStyle(.inset(alternatesRowBackgrounds: false)).scrollContentBackground(.hidden).lineLimit(1)
     }

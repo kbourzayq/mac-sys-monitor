@@ -106,7 +106,7 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Timeline of started and ended processes; says that very brief ones can be missed
 
 ## Version 19: Startup and background items
-- [ ] Everything that starts by itself, who signed it and whether it is running
+- [x] Everything that starts by itself, who signed it and whether it is running
 
 ## Version 20: Admin mode
 - [ ] "Unlock" button: macOS asks for the password, and access ends when you lock it or quit
