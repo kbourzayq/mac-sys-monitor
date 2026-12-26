@@ -68,8 +68,8 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] In full-screen apps, comes and goes with the menu bar; the menu bar item comes back when no screen has a notch
 
 ## Version 11: Explanations
-- [ ] "What happened?": click a spike in the Dashboard to see which apps caused it
-- [ ] "Why is my Mac slow?": one button, one plain answer
+- [x] "What happened?": click a spike in the Dashboard to see which apps caused it
+- [x] "Why is my Mac slow?": one button, one plain answer
 
 ## Version 12: Battery
 - [ ] Health, charge cycles and charging power

@@ -43,6 +43,14 @@ public final class Store {
     /// Nil when no analysis is running.
     public private(set) var diskProgress: DiskScan.Progress?
     public private(set) var charts = ChartHistory()
+    @ObservationIgnored public private(set) var appHistory = AppHistory()
+    @ObservationIgnored private let noteReader = AppUsageReader(longestWindow: 60)
+    @ObservationIgnored private var lastNote: ContinuousClock.Instant?
+    /// Since the last note.
+    @ObservationIgnored private var cpuSinceNote: [Double] = []
+    public private(set) var isFindingSlowness = false
+    /// Until the panel closes or shows another page.
+    public private(set) var slowAnswer: SlowAnswer?
     /// Rpm, for the top of the fan's chart.
     public private(set) var fanMaximum: Double?
     /// While true, the charts get sensor readings on every refresh instead of once a minute.
@@ -88,6 +96,7 @@ public final class Store {
     @ObservationIgnored private var lastClocks: (awake: SuspendingClock.Instant, all: ContinuousClock.Instant)?
     @ObservationIgnored private var lastMinute: ContinuousClock.Instant?
     @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var slowTask: Task<Void, Never>?
     @ObservationIgnored private var pageTasks: [Task<Void, Never>] = []
 
     private var interval: Duration { .seconds(preferences.refresh) }
@@ -109,6 +118,7 @@ public final class Store {
                 guard let self else { return }
                 self.menuBarSensors = await self.readMenuBarSensors()
                 await self.recordCharts(snapshot)
+                await self.noteApps(snapshot)
                 self.record(snapshot, at: .now)
                 await self.checkNotices(snapshot)
                 try? await Task.sleep(for: self.interval, tolerance: .milliseconds(200))
@@ -135,6 +145,36 @@ public final class Store {
         let slept = lastClocks.map { (now - $0.all) - (awake - $0.awake) > .seconds(10) } ?? false
         lastClocks = (awake, now)
         charts.add(readings, at: .now, afterSleep: slept)
+    }
+
+    private func noteApps(_ snapshot: SystemSnapshot) async {
+        if let cpu = snapshot.cpu.value?.total { cpuSinceNote.append(cpu) }
+        if let lastNote, .now - lastNote < AppHistory.interval - .seconds(1) { return }
+        lastNote = .now
+        let cpu = cpuSinceNote.isEmpty ? nil : cpuSinceNote.reduce(0, +) / Double(cpuSinceNote.count)
+        cpuSinceNote = []
+        // The first one has nothing to compare with, nor has the one after a sleep.
+        guard let apps = await noteReader.read().value else { return }
+        appHistory.add(AppHistory.worthNoting(apps).map { (AppOwner.path($0.pid) ?? $0.name, $0) }, cpu: cpu,
+                       cores: ProcessInfo.processInfo.activeProcessorCount, at: .now - (AppHistory.interval / .seconds(1)) / 2)
+    }
+
+    /// Looks at the next 3 seconds, so an old reading can't mislead.
+    public func findSlowness() {
+        guard !isFindingSlowness else { return }
+        isFindingSlowness = true
+        slowTask = Task {
+            // Readers of their own: sharing them would disturb the pages.
+            let sampler = Sampler(), usage = AppUsageReader()
+            _ = await (sampler.sample(), usage.read())
+            try? await Task.sleep(for: .seconds(3))
+            let (snapshot, apps) = await (sampler.sample(), usage.read())
+            guard !Task.isCancelled else { return }
+            slowAnswer = .find(in: snapshot, apps: apps, cores: ProcessInfo.processInfo.activeProcessorCount,
+                               freeDisk: try? DiskSpace.read().free, diskLimit: UInt64(preferences.diskLimit) * 1_000_000_000,
+                               minutes: { app, share in AppOwner.path(app.pid).map { appHistory.minutes($0, above: share) } ?? 0 })
+            isFindingSlowness = false
+        }
     }
 
     private func checkNotices(_ snapshot: SystemSnapshot) async {
@@ -190,6 +230,8 @@ public final class Store {
         pageTasks.forEach { $0.cancel() }
         (networkDetails, topApps, publicIP, apps, sensors, diskSpace) = (nil, nil, nil, nil, nil, nil)
         sensorHistory = []
+        slowTask?.cancel()
+        (slowAnswer, isFindingSlowness) = (nil, false)
         pageTasks = switch page {
         case nil, .system: []
         case .apps: [repeating { store in

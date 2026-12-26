@@ -125,6 +125,15 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - An alert goes to the notch when it's visible and not busy, otherwise to a notification. Never both.
 - Idle cost: 0.13 % of one core in the notch, 0.26 % in the menu bar (12 s each, side by side, so rough).
 
+## Explanations
+- Every 30 s, panel open or not, `AppUsageReader` compares the counters of all processes: 15 ms, so 0.05 % of one core (every 10 s would be 0.15 %). The counters only grow, so nothing between two looks is lost, except for programs that ended.
+- A note keeps the three busiest apps and every app over 500 MB, by path, for 24 h, in memory only. Shares are of the whole processor, unlike the Apps page.
+- The visible apps explained 47 % of the CPU use here. The rest is hidden root processes and programs that ended: shown as "macOS and others", never blamed on an app.
+- A click takes the busiest note within 30 s (3 minutes on the day chart), because a click rarely hits a spike exactly.
+- Memory growth compares with the note of 10 minutes earlier. An app missing from it was under 500 MB.
+- Not explained: GPU use per app (macOS doesn't give it) and network per app (`nettop` every 30 s would add 0.06 %).
+- "Why is my Mac slow?" takes 3 s of fresh readings. Order: heat, memory pressure, processor from 70 %, disk under the alert's limit. An app is named only if it uses at least a third of what is in use. It says all is well only if all four could be read.
+
 ## SMC (temperatures and fans, read-only)
 - Open `AppleSMC` with `IOServiceOpen` type 0, then `IOConnectCallStructMethod` selector 2, with an 80-byte struct for input and output.
 - Offsets: key 0, data size 28, data type 32, result 40, command 42, index 44, bytes 48 (max 32). Multi-byte fields are native little-endian, including the key's four-character code.

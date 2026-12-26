@@ -5,8 +5,11 @@ public actor AppUsageReader {
     private var baseline: (processes: [ProcessCounters], time: ContinuousClock.Instant)?
     /// CPU times come in the processor's own clock ticks.
     private let secondsPerTick: Double
+    /// Seconds. A longer pause starts fresh.
+    private let longestWindow: Double
 
-    public init() {
+    public init(longestWindow: Double = 15) {
+        self.longestWindow = longestWindow
         var base = mach_timebase_info()
         mach_timebase_info(&base)
         secondsPerTick = Double(base.numer) / Double(base.denom) / 1e9
@@ -18,7 +21,7 @@ public actor AppUsageReader {
         let now = ContinuousClock.now
         baseline = processes.isEmpty ? nil : (processes, now)
         guard !processes.isEmpty else { return .unavailable("macOS did not list the running apps") }
-        guard let old, let apps = Calculator.appUsage(from: old.processes, to: processes, seconds: (now - old.time) / .seconds(1),
+        guard let old, let apps = Calculator.appUsage(from: old.processes, to: processes, seconds: (now - old.time) / .seconds(1), longest: longestWindow,
                                                       owner: { AppOwner.find($0) }) else {
             return .unavailable("Measuring app use")
         }
@@ -50,9 +53,12 @@ enum AppOwner {
         let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
         let found = symbol.map { unsafeBitCast($0, to: Lookup.self)(helper) } ?? helper
         let pid = found > 0 ? found : helper
+        return (pid, path(pid)?.split(separator: "/").last.map(String.init) ?? fallbackName ?? "Process \(pid)")
+    }
+
+    static func path(_ pid: Int32) -> String? {
         var path = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let length = proc_pidpath(pid, &path, UInt32(path.count))
-        let name = length > 0 ? String(decoding: path.prefix(Int(length)), as: UTF8.self).split(separator: "/").last.map(String.init) : nil
-        return (pid, name ?? fallbackName ?? "Process \(pid)")
+        return length > 0 ? String(decoding: path.prefix(Int(length)), as: UTF8.self) : nil
     }
 }

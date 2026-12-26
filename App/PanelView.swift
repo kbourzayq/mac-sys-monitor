@@ -162,6 +162,8 @@ private struct SystemPage: View {
             PanelSection { memory(reading(\.memory)) }
             Palette.line.frame(height: 1)
             PanelSection { system }
+            Palette.line.frame(height: 1)
+            PanelSection { SlowView(store: store) }
         }
     }
 

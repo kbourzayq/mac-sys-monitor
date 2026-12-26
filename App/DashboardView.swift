@@ -48,7 +48,7 @@ struct DashboardView: View {
             switch page {
             case .charts:
                 LazyVGrid(columns: Array(repeating: GridItem(spacing: 12), count: 2), spacing: 12) {
-                    ForEach(cards) { ChartCardView(card: $0, history: store.charts, range: range, pointer: pointer, isFirst: $0.id == "CPU") }
+                    ForEach(cards) { ChartCardView(card: $0, history: store.charts, apps: { store.appHistory }, range: range, pointer: pointer, isFirst: $0.id == "CPU") }
                 }
             case .diagnostics: Diagnostics(store: store)
             }
@@ -122,9 +122,13 @@ private struct ChartCardView: View {
 
     let card: ChartCard
     let history: ChartHistory
+    let apps: () -> AppHistory
     let range: ChartRange
     let pointer: Pointer
     let isFirst: Bool
+    @State private var picked: PickedMoment?
+    /// Where the click was, as a fraction of the chart's width.
+    @State private var pickedPlace = 0.0
 
     var body: some View {
         let charts: [Chart] = card.series.map { history.chart($0.metric, range) }
@@ -158,6 +162,37 @@ private struct ChartCardView: View {
         .accessibilityElement()
         .accessibilityLabel("\(card.id), \(range.rawValue.lowercased())")
         .accessibilityValue(spoken(charts))
+        .accessibilityAction(named: "What happened at the highest point?") {
+            guard let end = history.lastTime, let highest = charts.first?.lines.joined().max(by: { $0.value < $1.value }) else { return }
+            pick(1 - end.timeIntervalSince(highest.time) / range.length)
+        }
+    }
+
+    // MARK: What happened?
+
+    private func pick(_ fraction: Double) {
+        guard let end = history.lastTime else { return }
+        let time = end - range.length * (1 - fraction)
+        let values = card.series.map { ($0.name, ChartHistory.reading(at: time, in: history.chart($0.metric, range), range)) }
+        let shown = values.compactMap { name, reading in
+            reading.value.map { "\(values.count > 1 ? name : card.id) \(card.format($0))" }
+        }
+        pickedPlace = fraction
+        picked = PickedMoment(time: time, value: shown.isEmpty ? card.id : shown.joined(separator: "  "),
+                              explanation: explanation(at: time, missing: values.first?.1.reason))
+    }
+
+    private func explanation(at time: Date, missing: String?) -> Explanation {
+        if card.id == "Network" {
+            return Explanation(headline: "Not noted per app", detail: "The Network page shows which apps use the network right now.")
+        }
+        guard var found = card.id == "Memory" ? apps().memory(at: time) : apps().processor(at: time, range) else {
+            return Explanation(headline: "Apps weren't noted then", detail: missing ?? "The first note comes about a minute after the app starts, and after a sleep.")
+        }
+        if card.id == "GPU power" {
+            found.detail = "macOS doesn't show which apps use the GPU, so this is about the processor. \(found.detail ?? "")"
+        }
+        return found
     }
 
     private func plot(_ charts: [Chart]) -> some View {
@@ -196,6 +231,11 @@ private struct ChartCardView: View {
                         pointer.fraction = min(1, max(0, point.x / area.size.width))
                     case .ended: if pointer.chart == card.id { pointer.fraction = nil }
                     }
+                }
+                .onTapGesture { pick(min(1, max(0, $0.x / area.size.width))) }
+                .popover(isPresented: Binding { picked != nil } set: { if !$0 { picked = nil } },
+                         attachmentAnchor: .point(UnitPoint(x: pickedPlace, y: 0.45)), arrowEdge: .bottom) {
+                    if let picked { ExplanationView(moment: picked) }
                 }
             }
         }
@@ -329,7 +369,7 @@ private struct Diagnostics: View {
             Item(id: "Addresses", icon: "number", hue: Palette.indigo, source: "macOS network settings", now: whileOpen(.network)),
             Item(id: "Public address", icon: "globe", hue: Palette.green, source: "icanhazip.com, the only outside request", now: whileOpen(.network)),
             Item(id: "App traffic", icon: "square.stack.3d.up", hue: Palette.indigo, source: "nettop, a macOS tool", now: whileOpen(.network)),
-            Item(id: "App CPU, memory", icon: "square.stack.3d.up", hue: Palette.blue, source: "macOS process counters", now: whileOpen(.apps)),
+            Item(id: "App CPU, memory", icon: "square.stack.3d.up", hue: Palette.blue, source: "macOS process counters", now: .value("Noted every 30 seconds")),
             Item(id: "Disk space", icon: "internaldrive", hue: Palette.orange, source: "macOS file system", now: whileOpen(.disk)),
             Item(id: "Time since start", icon: "clock", hue: Palette.green, source: "macOS start time", now: now(snapshot?.uptime, Format.uptime)),
         ]
@@ -356,6 +396,6 @@ private struct Diagnostics: View {
             now
             Spacer(minLength: 0)
         }
-        .frame(height: 27)
+        .frame(height: 26)
     }
 }

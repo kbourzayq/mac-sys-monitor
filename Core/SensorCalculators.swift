@@ -6,9 +6,9 @@ extension Calculator {
     public static func isPlausible(watts: Double) -> Bool { watts > 0 && watts < 1000 }
 
     /// Use per app, helpers included. Nil when the window is too short or long to compare.
-    public static func appUsage(from old: [ProcessCounters], to new: [ProcessCounters], seconds: Double,
+    public static func appUsage(from old: [ProcessCounters], to new: [ProcessCounters], seconds: Double, longest: Double = 15,
                                 owner: (Int32) -> (pid: Int32, name: String)) -> [AppUsage]? {
-        guard (0.4...15).contains(seconds) else { return nil }
+        guard (0.4...longest).contains(seconds) else { return nil }
         let before = Dictionary(old.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
         var apps: [Int32: AppUsage] = [:]
         for now in new {
