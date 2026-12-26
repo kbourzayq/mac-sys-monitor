@@ -53,7 +53,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild test -projec
 - **Cleanup deletes real files.** Test it only on temporary folders you made.
 - **Admin mode stops real processes.** Test it only on processes you started, never on macOS's or the user's.
 - **Merging into `main` publishes.** On GitHub, each merge that changes the app becomes a new version that users can install. Work on a branch, open a pull request, and never merge without a clear yes.
-- There is no GitHub remote yet. Don't create one, and don't push, unless asked.
+- **The web page** is `docs/index.html`, with its pictures in `docs/page`. A change to `docs/` or to the `.md` files here skips the checks on GitHub and makes no new version.
 
 ## Workflow
 

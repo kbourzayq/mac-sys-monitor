@@ -1,5 +1,6 @@
 # A pull request runs the checks and publishes nothing.
 # A push to main runs the same checks, then publishes a new version if the app has changed.
+# A change to documents or the web page only skips the checks, which GitHub counts as passed.
 name: Check and release
 
 on:
@@ -16,7 +17,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.changes.outputs.needed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Compares with the commit before, and with the tags.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Look at what changed
+        id: changes
+        run: |
+          needed=$(./Scripts/needs-check.sh)
+          echo "needed=$needed" | tee -a "$GITHUB_OUTPUT"
+
   check:
+    needs: changes
+    # Only a clear "false" skips: if the job above fails, the checks still run.
+    if: ${{ !cancelled() && needs.changes.outputs.needed != 'false' }}
     runs-on: xcode-27
     timeout-minutes: 30
     env:
