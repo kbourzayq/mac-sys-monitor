@@ -8,6 +8,10 @@ public enum MenuBarItem: String, Codable, CaseIterable, Sendable {
 public struct Preferences: Codable, Equatable, Sendable {
     public enum Appearance: String, Codable, CaseIterable, Sendable { case system, light, dark }
 
+    public enum Place: String, Codable, CaseIterable, Sendable { case menuBar = "Menu bar", notch = "Notch", both = "Both" }
+
+    /// Where the app shows itself. Without a notch, always in the menu bar.
+    public var place = Place.menuBar
     /// Never empty: without an icon there would be nothing left to click.
     public private(set) var menuBar: Set<MenuBarItem> = [.cpu, .memory]
     public var showsCoreBars = false
@@ -42,6 +46,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         let saved = try decoder.container(keyedBy: CodingKeys.self)
         func read<T: Decodable>(_ key: CodingKeys, _ value: inout T) { value = (try? saved.decode(T.self, forKey: key)) ?? value }
+        read(.place, &place)
         read(.menuBar, &menuBar)
         read(.showsCoreBars, &showsCoreBars)
         read(.showsMemoryPie, &showsMemoryPie)

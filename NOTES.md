@@ -113,6 +113,18 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Undo covers the last cleanup, until the app quits. After that, the Trash itself still has everything.
 - Sizes can be more than what is freed when files are shared, as pnpm does between projects.
 
+## Notch
+- Position from `NSScreen.auxiliaryTopLeftArea` and `auxiliaryTopRightArea`; height is the larger of `safeAreaInsets.top` and the menu bar (185 × 33 points here).
+- A borderless, non-activating `NSPanel` at `.statusBar` level. Override `constrainFrameRect`, or macOS moves it below the menu bar.
+- In a full-screen app it shows only with the menu bar: when the pointer touches the top edge, until it leaves the bar. That needs a mouse-moved monitor, which runs only there. An invisible 1 × 1 window with `.fullScreenNone` tells whether such an app is in front.
+- `isVisible` can be true on another desktop: check `occlusionState` too. Never make the panel key while hidden, it would take the user's keyboard.
+- The window always has the open panel's width, because one that moves sideways makes the slide jump. Its height grows before the state changes and shrinks after the slide: in the same step, SwiftUI animates the growth too and the whole shape jumps. What isn't drawn lets clicks through.
+- The slide is a drawer: a clipped frame grows while its content stays fixed to the lower edge. Once out, page changes grow from the top.
+- Hover uses an `NSTrackingArea` with `.activeAlways`, because SwiftUI's own hover needs the app to be active.
+- It is key only while open. Closing hides it and shows it again, to give the keyboard back.
+- An alert goes to the notch when it's visible and not busy, otherwise to a notification. Never both.
+- Idle cost: 0.13 % of one core in the notch, 0.26 % in the menu bar (12 s each, side by side, so rough).
+
 ## SMC (temperatures and fans, read-only)
 - Open `AppleSMC` with `IOServiceOpen` type 0, then `IOConnectCallStructMethod` selector 2, with an 80-byte struct for input and output.
 - Offsets: key 0, data size 28, data type 32, result 40, command 42, index 44, bytes 48 (max 32). Multi-byte fields are native little-endian, including the key's four-character code.

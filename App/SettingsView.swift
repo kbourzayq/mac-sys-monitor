@@ -47,6 +47,10 @@ struct SettingsView: View {
             }
             Section("General") {
                 LaunchAtLogin()
+                Picker(selection: $store.preferences.place) {
+                    ForEach(Preferences.Place.allCases, id: \.self) { Text($0.rawValue) }
+                } label: { SettingLabel("Show in", note: hasNotch ? nil : "The notch needs a screen that has one", icon: "macbook", tile: Palette.blue.light) }
+                .disabled(!hasNotch)
                 Picker(selection: $store.preferences.refresh) {
                     ForEach(Preferences.refreshChoices, id: \.self) { Text("\($0) s").accessibilityLabel("\($0) seconds") }
                 } label: { SettingLabel("Refresh every", icon: "arrow.clockwise", tile: Palette.blue.light) }
@@ -65,6 +69,8 @@ struct SettingsView: View {
             .pickerStyle(.segmented)
         }
     }
+
+    private var hasNotch: Bool { NotchController.screen != nil }
 
     private func row(_ item: MenuBarItem) -> some View {
         let isShown = store.preferences.menuBar.contains(item)

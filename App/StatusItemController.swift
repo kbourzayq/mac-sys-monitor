@@ -13,10 +13,12 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     private var settings: NSWindow?
     private var dashboard: NSWindow?
     private var analysis: NSWindow?
+    private var notch: NotchController?
     private var popoverClosedAt = 0.0
     private let layer = CALayer()
     private var drawn: MenuBarGlyph?
     private var appearanceObservation: NSKeyValueObservation?
+    private var appliedPlace: Preferences.Place?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: 100) // Set to fit with the first reading.
@@ -35,21 +37,54 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
             }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(windowMoved), name: NSWindow.didMoveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyPlace), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        store.onAnalysis = { [weak self] in self?.analysisEnded() }
         store.onSample = { [weak self] _ in
+            if self?.store.preferences.place != self?.appliedPlace { self?.applyPlace() }
             self?.applyAppearance()
             self?.redraw()
         }
         store.onNotice = { [weak self] notice in
             guard let self else { return }
-            notifier.send(notice, store.preferences)
+            if !sayInNotch(notice) { notifier.send(notice, store.preferences) }
         }
         notifier.onClick = { [weak self] in
-            if self?.popover == nil { self?.showPanel() }
+            guard let self, popover == nil else { return }
+            // In a full-screen app there is neither.
+            if item.isVisible { showPanel() } else if notch?.isVisible == true { notch?.open() } else { showDashboard() }
         }
         // Also connects the notifier, since a click on an old notification can be what opened the app.
         if !store.preferences.notices.isEmpty { Task { await notifier.checkPermission() } }
         applyAppearance()
+        applyPlace()
         store.start()
+    }
+
+    /// Also when a screen comes or goes: the menu bar item is the way in when there is no notch.
+    @objc private func applyPlace() {
+        let place = store.preferences.place, usesNotch = place != .menuBar && NotchController.screen != nil
+        appliedPlace = place
+        item?.isVisible = place != .notch || !usesNotch
+        if usesNotch, notch == nil {
+            notch = NotchController(store: store, menu: { [weak self] in self?.menu() ?? NSMenu() }, content: panelView(isInNotch: true))
+            notch?.onOpen = { [weak self] in self?.popover?.performClose(nil) }
+        }
+        notch?.show(usesNotch)
+        if !usesNotch { notch = nil }
+        redraw()
+    }
+
+    private func sayInNotch(_ due: DueNotice) -> Bool {
+        guard let notch else { return false }
+        let app = due.busiestApp.map { AppLabel.name($0.pid, $0.name) }, text = due.text(store.preferences, appName: nil)
+        return notch.say(NotchMessage(title: text.title, body: app.map { "Busiest app: \($0)" } ?? text.body, icon: due.notice.icon, isWarning: true) { [weak notch] in notch?.open() })
+    }
+
+    private func analysisEnded() {
+        guard let notch, analysis?.isVisible != true else { return }
+        let bytes = store.cleanup.filter { !$0.isUserFile }.reduce(0) { $0 + $1.bytes }
+        let body = store.diskAnalysis?.reason ?? (bytes > 0 ? "\(Format.diskSize(bytes)) can be cleaned up" : "Click to see what fills your disk")
+        _ = notch.say(NotchMessage(title: "Disk analysis finished", body: body, icon: "sparkles", isWarning: false) { [weak self] in self?.showAnalysis() })
     }
 
     /// For the panel and Settings. The menu bar keeps following macOS, or its text could become unreadable.
@@ -64,7 +99,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     }
 
     private func redraw() {
-        guard let button = item?.button, let snapshot = store.snapshot else { return }
+        guard let item, item.isVisible, let button = item.button, let snapshot = store.snapshot else { return }
         let scale = button.window?.backingScaleFactor ?? 2
         let alerts = store.alerts
         let glyph = MenuBarGlyph(
@@ -74,7 +109,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         guard glyph != drawn, let image = glyph.image() else { return }
         drawn = glyph
         let size = CGSize(width: Double(image.width) / scale, height: Double(image.height) / scale)
-        if item?.length != size.width + Self.padding * 2 { item?.length = size.width + Self.padding * 2 }
+        if item.length != size.width + Self.padding * 2 { item.length = size.width + Self.padding * 2 }
         layer.contentsScale = scale
         layer.frame = CGRect(x: Self.padding, y: ((button.bounds.height - size.height) / 2 * scale).rounded() / scale,
                              width: size.width, height: size.height)
@@ -97,15 +132,19 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         }
     }
 
-    private func showMenu() {
+    private func menu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(withTitle: "Dashboard", action: #selector(showDashboard), keyEquivalent: "d").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Open Activity Monitor", action: #selector(openActivityMonitor), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Mac Sys Monitor", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        return menu
+    }
+
+    private func showMenu() {
         // Attached only while open: a permanent menu would also take the left click.
-        item?.menu = menu
+        item?.menu = menu()
         item?.button?.performClick(nil)
         item?.menu = nil
     }
@@ -149,6 +188,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
 
     private func show(_ window: NSWindow) {
         popover?.performClose(nil)
+        notch?.close()
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
     }
@@ -178,6 +218,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
 
     private func showPanel() {
         guard let button = item?.button else { return }
+        notch?.close()
         let popover = NSPopover()
         popover.behavior = .transient
         popover.animates = false // Clicks are lost during the half-second closing animation.
@@ -185,10 +226,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         // Follow the system theme, not the menu bar's wallpaper tint.
         popover.appearance = NSApp.effectiveAppearance
         popover.delegate = self
-        let panel = NSHostingController(rootView: PanelView(
-            store: store, machine: machine,
-            openDashboard: { [weak self] in self?.showDashboard() }, openSettings: { [weak self] in self?.showSettings() },
-            openAnalysis: { [weak self] in self?.showAnalysis() }))
+        let panel = NSHostingController(rootView: panelView(isInNotch: false))
         panel.sizingOptions = .preferredContentSize
         popover.contentViewController = panel
         // Without a size up front the panel opens empty, then grows upwards off the screen.
@@ -199,9 +237,27 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         popover.contentViewController?.view.window?.makeKey()
     }
 
+    private func panelView(isInNotch: Bool) -> PanelView {
+        PanelView(store: store, machine: machine,
+                  openDashboard: { [weak self] in self?.showDashboard() }, openSettings: { [weak self] in self?.showSettings() },
+                  openAnalysis: { [weak self] in self?.showAnalysis() }, isInNotch: isInNotch)
+    }
+
     func popoverDidClose(_ notification: Notification) {
         popoverClosedAt = ProcessInfo.processInfo.systemUptime
         popover = nil // Drops the views, so a closed panel costs nothing.
         store.open(nil)
+    }
+}
+
+private extension Notice {
+    var icon: String {
+        switch self {
+        case .temperature: "thermometer.high"
+        case .overheating: "flame"
+        case .memory: "memorychip"
+        case .cpu: "cpu"
+        case .disk: "internaldrive"
+        }
     }
 }

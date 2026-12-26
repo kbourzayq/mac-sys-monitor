@@ -47,6 +47,20 @@ public final class Store {
     public private(set) var fanMaximum: Double?
     /// While true, the charts get sensor readings on every refresh instead of once a minute.
     @ObservationIgnored public var isDashboardOpen = false
+    /// While true, `glanceChip` is kept up to date.
+    @ObservationIgnored public var isGlancing = false {
+        didSet {
+            guard isGlancing != oldValue else { return }
+            glanceTask?.cancel()
+            glanceChip = nil
+            glanceTask = !isGlancing ? nil : repeating { store in
+                let chip = await store.sensorReader.read(temperatures: .chip, fans: false, power: false).chip
+                if !Task.isCancelled { store.glanceChip = chip }
+            }
+        }
+    }
+    public private(set) var glanceChip: Reading<Double>?
+    @ObservationIgnored private var glanceTask: Task<Void, Never>?
     /// Only what the menu bar shows. Nil while it shows no sensor.
     public private(set) var menuBarSensors: SensorReadings?
     public var preferences: Preferences {
@@ -60,6 +74,8 @@ public final class Store {
     @ObservationIgnored public var onSample: ((SystemSnapshot) -> Void)?
     /// Called when an alert that is turned on should be sent.
     @ObservationIgnored public var onNotice: ((DueNotice) -> Void)?
+    /// Called when an analysis ends by itself.
+    @ObservationIgnored public var onAnalysis: (() -> Void)?
     @ObservationIgnored private var noticeTimers: [Notice: NoticeTimer] = [:]
     @ObservationIgnored private var lastChipCheck: ContinuousClock.Instant?
     @ObservationIgnored private let sampler: Sampler
@@ -202,9 +218,12 @@ public final class Store {
             }
         }
         Task {
-            if let result = await scan.run() { (diskAnalysis, cleanup) = (result, result.value?.cleanup ?? []) }
+            let result = await scan.run()
             updates.cancel()
             (diskScan, diskProgress) = (nil, nil)
+            guard let result else { return }
+            (diskAnalysis, cleanup) = (result, result.value?.cleanup ?? [])
+            onAnalysis?()
         }
     }
 

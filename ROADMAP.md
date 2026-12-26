@@ -61,11 +61,17 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 - [x] Nothing is removed without a confirmation, and everything goes to the Trash
 - [x] Your own files are shown, but never ticked in advance
 
-## Version 10: Explanations
+## Version 10: Notch
+- [x] Shows CPU and memory beside the notch, as a choice: menu bar, notch or both
+- [x] Grows when the pointer is over it, and opens the full panel on a click
+- [x] Opens briefly by itself for an alert or a finished analysis
+- [x] In full-screen apps, comes and goes with the menu bar; the menu bar item comes back when no screen has a notch
+
+## Version 11: Explanations
 - [ ] "What happened?": click a spike in the Dashboard to see which apps caused it
 - [ ] "Why is my Mac slow?": one button, one plain answer
 
-## Version 11: Battery
+## Version 12: Battery
 - [ ] Health, charge cycles and charging power
 - [ ] Which apps drain it
 

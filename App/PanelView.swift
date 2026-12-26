@@ -37,6 +37,7 @@ struct PanelView: View {
     let openDashboard: () -> Void
     let openSettings: () -> Void
     let openAnalysis: () -> Void
+    var isInNotch = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var page = PanelPage.system
 
@@ -63,7 +64,7 @@ struct PanelView: View {
         .monospacedDigit()
         .foregroundStyle(Palette.ink)
         // The popover's own material shows through; the tint keeps text readable over any wallpaper.
-        .background(Palette.background.opacity(reduceTransparency ? 1 : 0.5).ignoresSafeArea())
+        .background(isInNotch ? .clear : Palette.background.opacity(reduceTransparency ? 1 : 0.5), ignoresSafeAreaEdges: .all)
     }
 
     private func button(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
