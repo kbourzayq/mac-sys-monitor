@@ -7,10 +7,16 @@ A native macOS menu bar system monitor: CPU, memory, apps, sensors, network, dis
 
 ## Commands
 
-Install the app, or update it. This quits the running app and replaces the one in Applications:
+Build and install the app, or update it. This quits the running app and replaces the one in Applications:
 
 ```bash
 ./Scripts/install.sh
+```
+
+Build the files for a GitHub release (zip and checksum, in `build/release`), then try the installer that users run, `install.sh`, with them. Neither publishes anything:
+
+```bash
+./Scripts/package.sh && ./Scripts/test-install.sh
 ```
 
 Generate the Xcode project. Needed after adding, renaming or removing a file; the project isn't in git, so change `project.yml` instead:

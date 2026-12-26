@@ -295,6 +295,9 @@ Budget at rest, 2 s refresh: **under 0.3 % and 40 MB**.
 - Compare 10-minute runs with every window closed; 3-minute runs vary too much.
 
 ## macOS traps
+- `curl` doesn't mark files as downloaded, so `install.sh` avoids the block a browser download gets. The app has no certificate.
+- macOS refuses changes inside an app that is running ("Operation not permitted"): close it, then replace it whole.
+- `install.sh` uses GitHub's `releases/latest`, which skips releases marked as pre-release.
 - Launch at login (`SMAppService.mainApp`) registers whichever copy is running: install to `/Applications` first.
 - Menu bar apps must call `NSApp.activate()` and make their window key to come forward.
 - System green and orange are too pale on light backgrounds. Use darker ones in light mode, such as `#13692C` and `#8F4700`.

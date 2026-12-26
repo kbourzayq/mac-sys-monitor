@@ -32,15 +32,21 @@ It is a native app written in Swift, with no third-party packages, no account an
 
 ## Install
 
-You need a Mac with Apple Silicon and macOS 14 or later. For now the app is built from its code, which also needs [Xcode](https://developer.apple.com/xcode/) and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+You need a Mac with Apple Silicon and macOS 14 or later. Paste this line in Terminal:
 
-In the project's folder, run:
+```bash
+curl -fsSL https://raw.githubusercontent.com/kbourzayq/mac-sys-monitor/main/install.sh | bash
+```
+
+It downloads the latest version, checks that the file is intact, puts the app in Applications and opens it. Run the same line again to update. You can read [the script](install.sh) first.
+
+The app isn't signed with an Apple developer certificate, so Apple hasn't scanned it. If you download the zip with a browser instead, macOS blocks the first launch until you allow it in System Settings > Privacy & Security.
+
+**To build it yourself,** you also need [Xcode](https://developer.apple.com/xcode/) and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). In the project's folder, run:
 
 ```bash
 ./Scripts/install.sh
 ```
-
-It builds the app, puts it in Applications and opens it. Run it again to update.
 
 **To remove it:** switch off "Launch at login" in its settings, quit it, then move it from Applications to the Trash.
 
@@ -55,7 +61,7 @@ macOS hides some details of system processes. "Unlock" in the Processes window s
 
 It is optional. macOS asks for your password, and the app never sees it. Only a small helper gets admin rights, for [a fixed list of tasks](Core/Admin.swift), until you lock it or quit. Processes the Mac can't do without stay protected.
 
-The app isn't signed with an Apple developer certificate. Another program running under your account could therefore try to replace the helper before you type your password. The app checks for this, but can't rule it out.
+Without an Apple developer certificate, another program running under your account could try to replace the helper before you type your password. The app checks for this, but can't rule it out.
 
 ## Known limits
 

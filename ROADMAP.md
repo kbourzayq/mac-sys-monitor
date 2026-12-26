@@ -116,7 +116,7 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 ## Version 21: Ready to share
 - [x] An open source project: licence, and a README with pictures and the known limits
 - [x] A permanent app ID
-- [ ] The finished app as a download, with a checksum
+- [x] The finished app as a download, with a checksum
 - [ ] One `curl` line installs or updates it, without Xcode
 - [ ] Tried on another Mac before it goes public
 
