@@ -10,6 +10,13 @@ struct MenuBarGlyph: Equatable {
         case speeds(up: String, down: String)
     }
 
+    private struct Symbol: Hashable {
+        let name: String, size: Double, weight: CGFloat, colors: [NSColor]
+    }
+
+    /// Building them was most of the app's cost at rest.
+    @MainActor private static var symbols: [Symbol: NSImage] = [:]
+
     private static let height = 18.0, gap = 9.0, badgePadding = 6.0, chartHeight = 14.0
     private static var font: NSFont { .monospacedDigitSystemFont(ofSize: 12, weight: .medium) }
 
@@ -67,10 +74,10 @@ struct MenuBarGlyph: Equatable {
         isColorful = preferences.hasColorfulIcons
     }
 
-    func image() -> CGImage? {
+    @MainActor func image() -> CGImage? {
         // The first pass only measures.
         guard let measuring = Self.context(width: 1, scale: 1) else { return nil }
-        guard let context = Self.context(width: draw(in: measuring), scale: scale) else { return nil }
+        guard let context = Self.context(width: draw(in: measuring, isMeasuring: true), scale: scale) else { return nil }
         _ = draw(in: context)
         return context.makeImage()
     }
@@ -85,7 +92,7 @@ struct MenuBarGlyph: Equatable {
     }
 
     /// Draws from left to right and returns the width used.
-    private func draw(in context: CGContext) -> Double {
+    @MainActor private func draw(in context: CGContext, isMeasuring: Bool = false) -> Double {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
@@ -97,9 +104,11 @@ struct MenuBarGlyph: Equatable {
             isWarning ? warning : isColorful ? NSColor(hex: isDark ? item.hue.dark : item.hue.light) : ink
         }
         func symbol(_ name: String, size: Double, weight: NSFont.Weight, colors: [NSColor]) {
+            let key = Symbol(name: name, size: size, weight: weight.rawValue, colors: colors)
             let style = NSImage.SymbolConfiguration(pointSize: size, weight: weight).applying(.init(paletteColors: colors))
-            guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(style) else { return }
-            image.draw(in: CGRect(x: x, y: (Self.height - image.size.height) / 2, width: image.size.width, height: image.size.height))
+            guard let image = Self.symbols[key] ?? NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(style) else { return }
+            Self.symbols[key] = image
+            if !isMeasuring { image.draw(in: CGRect(x: x, y: (Self.height - image.size.height) / 2, width: image.size.width, height: image.size.height)) }
             x += image.size.width
         }
         func text(_ text: String, font: NSFont, color: NSColor, reserving widest: String = "") {

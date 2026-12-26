@@ -88,6 +88,7 @@ struct ProcessTable: NSViewRepresentable {
             closed.formIntersection(new.tree.rows.values.map(\.id))
             outline.reloadData()
             open(top)
+            showArrows()
             // The table remembers a row's place, not its process.
             let index = new.selection.flatMap { id in items[id.pid].flatMap { $0.row.id == id ? outline.row(forItem: $0) : nil } } ?? -1
             outline.selectRowIndexes(index < 0 ? [] : [index], byExtendingSelection: false)
@@ -102,7 +103,13 @@ struct ProcessTable: NSViewRepresentable {
             }
         }
 
+        private func showArrows() {
+            outline.enumerateAvailableRowViews { [outline] view, index in (view as? ProcessRowView)?.showArrow(at: index, in: outline) }
+        }
+
         // MARK: Rows
+
+        func outlineView(_ outlineView: NSOutlineView, didAdd rowView: NSTableRowView, forRow row: Int) { (rowView as? ProcessRowView)?.showArrow(at: row, in: outline) }
 
         func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int { item.map { ($0 as? Item)?.children.count ?? 0 } ?? top.count }
         func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any { ((item as? Item)?.children ?? top)[index] }
@@ -139,6 +146,7 @@ struct ProcessTable: NSViewRepresentable {
         func outlineViewItemDidExpand(_ notification: Notification) { note(notification) { closed.remove($0) } }
 
         private func note(_ notification: Notification, _ change: (ProcessRow.ID) -> Void) {
+            if !isUpdating { showArrows() }
             guard !isUpdating, !table.isSearching, let item = notification.userInfo?["NSObject"] as? Item else { return }
             change(item.row.id)
         }
@@ -178,6 +186,12 @@ struct ProcessTable: NSViewRepresentable {
 final class ProcessOutline: NSOutlineView {
     var onReturn: (() -> Void)?
 
+    /// AppKit's own arrows stay in memory after every reload, so there are none: each row has its own.
+    override func frameOfOutlineCell(atRow row: Int) -> NSRect { .zero }
+    /// Only for its pictures.
+    fileprivate lazy var systemArrow = makeView(withIdentifier: NSOutlineView.disclosureButtonIdentifier, owner: nil) as? NSButton
+    fileprivate func arrowFrame(_ row: Int) -> NSRect { super.frameOfOutlineCell(atRow: row) }
+
     override func keyDown(with event: NSEvent) {
         // Return, or Enter on a number pad.
         [36, 76].contains(event.keyCode) ? onReturn?() : super.keyDown(with: event)
@@ -202,6 +216,38 @@ private final class ProcessRowView: NSTableRowView {
     var change: ProcessRow.Change? {
         didSet { if change != oldValue { needsDisplay = true } }
     }
+    private var arrow: NSButton?
+    private var toggle: (() -> Void)?
+
+    func showArrow(at index: Int, in outline: ProcessOutline) {
+        guard let item = outline.item(atRow: index), outline.isExpandable(item) else { arrow?.isHidden = true; return }
+        let button = arrow ?? NSButton(title: "", target: self, action: #selector(clicked))
+        if arrow == nil {
+            button.setButtonType(.toggle)
+            button.isBordered = false
+            button.imagePosition = .imageOnly
+            button.imageScaling = .scaleNone
+            button.image = outline.systemArrow?.image
+            button.alternateImage = outline.systemArrow?.alternateImage
+            button.refusesFirstResponder = true
+            button.setAccessibilityRole(.disclosureTriangle)
+            button.setAccessibilityLabel("Processes it started")
+            addSubview(button)
+            arrow = button
+        }
+        button.isHidden = false
+        button.state = outline.isItemExpanded(item) ? .on : .off
+        // AppKit draws its own one point lower than a button does.
+        button.frame = convert(outline.arrowFrame(index), from: outline).offsetBy(dx: 0, dy: 1)
+        toggle = { [weak outline] in
+            guard let outline else { return }
+            // With Option, everything inside too.
+            let all = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+            outline.isItemExpanded(item) ? outline.collapseItem(item, collapseChildren: all) : outline.expandItem(item, expandChildren: all)
+        }
+    }
+
+    @objc private func clicked() { toggle?() }
 
     override func drawBackground(in dirtyRect: NSRect) {
         guard let change else { return }
