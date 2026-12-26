@@ -48,12 +48,17 @@ public actor AppUsageReader {
 enum AppOwner {
     /// The app a helper works for, such as Safari for its networking process.
     static func find(_ helper: Int32, fallbackName: String? = nil) -> (pid: Int32, name: String) {
+        let pid = responsible(helper)
+        return (pid, path(pid)?.split(separator: "/").last.map(String.init) ?? fallbackName ?? "Process \(pid)")
+    }
+
+    /// Itself if macOS doesn't say.
+    static func responsible(_ helper: Int32) -> Int32 {
         typealias Lookup = @convention(c) (Int32) -> Int32
         // Undocumented, so it may be missing: then each process stands alone.
         let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
         let found = symbol.map { unsafeBitCast($0, to: Lookup.self)(helper) } ?? helper
-        let pid = found > 0 ? found : helper
-        return (pid, path(pid)?.split(separator: "/").last.map(String.init) ?? fallbackName ?? "Process \(pid)")
+        return found > 0 ? found : helper
     }
 
     static func path(_ pid: Int32) -> String? {

@@ -167,6 +167,25 @@ Core must be a **static** framework: ad-hoc signing with Hardened Runtime reject
 - Cost, Release: about 2.4 % of one core with the page open (10 s). At rest just after launch 0.15 and 0.20 % (20 s each), 14 MB. Version 13 read 0.43 % and 54 MB after 12 hours of running: measure a long run again.
 - Checked with Node, `npm run` and Python. Not seen yet: Docker, tmux, tools that restart a server, the page in the notch.
 
+## Processes (Version 16, and checks for Versions 17 to 20)
+- Without admin rights, `proc_pidinfo` and `proc_pid_rusage` answered for all 658 of the user's processes and none of the 345 others. Those give only path, parent and user (`proc_pidpath`, `PROC_PIDT_SHORTBSDINFO`).
+- `/bin/ps` runs as root, so it also gives CPU, memory and start time for the others: 11 ms for all. Its memory is `rss`, not the footprint we show elsewhere: never mix the two without saying so.
+- Cost of one read of 1,000 processes, in CPU time: 8 ms for our own calls, 40 ms with `ps` included.
+- A live test window at 2 s, reading included, 16 s per run: AppKit's `NSOutlineView` 4.3 to 4.7 % of one core and 28 to 38 MB, SwiftUI's `Table` 4.5 to 5.1 % and 65 MB, with a warning about its own table code. Use AppKit for this list.
+- 960 of 1,003 processes have launchd as parent, so a tree by parent is almost flat. Falling back to the responsible app nests 191 of them under 107 parents. macOS gave no responsible app for 344.
+- `loginwindow` runs as the user, so nothing stops us from ending it, and that logs the user out: protect it by name. `kernel_task` is not in `ps`.
+- `/usr/bin/sample` works on Finder and Dock, but is refused for `WindowServer` without admin rights.
+- `SIGSTOP` and `SIGCONT` work on the user's own processes (tried on `sleep`).
+- `ps` writes the decimal sign of the user's region ("14,25"): accept both.
+- Quit asks apps with `NSRunningApplication.terminate()`, so they can offer to save; SIGTERM would skip that. A paused process can't answer, so it is resumed first. The start time is compared before every signal.
+- Never pause services of macOS (`/System/Library`, `/usr/libexec`, `/usr/sbin`): `cfprefsd` runs as the user, and apps wait for it, this one included.
+- `NSWorkspace.icon(forFile:)` gives a blank square for an app without an icon: compare with `.applicationBundle`'s. System services (`.xpc`) take the icon of the nearest app above them.
+- Cost, Release, window open at 2 s: 4.4 to 4.9 % of one core over 28 s, plus about 1 % for `ps`, and 58 MB at most. Skipping unchanged cells didn't help.
+- Cost at rest, Release, side by side with Version 14: the same, 0.15 and 0.20 % of one core (40 s each) and 14 MB just after launch.
+- The panel's top row has no room for a third button while all seven tabs show.
+- Checked with throwaway programs and two test apps, not with a real app holding unsaved work.
+- Not tried: anything with admin rights. The app has no developer certificate, so test how a helper can be installed, and how it can recognise our app, first.
+
 ## SMC (temperatures and fans, read-only)
 - Open `AppleSMC` with `IOServiceOpen` type 0, then `IOConnectCallStructMethod` selector 2, with an 80-byte struct for input and output.
 - Offsets: key 0, data size 28, data type 32, result 40, command 42, index 44, bytes 48 (max 32). Multi-byte fields are native little-endian, including the key's four-character code.

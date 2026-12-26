@@ -13,6 +13,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     private var settings: NSWindow?
     private var dashboard: NSWindow?
     private var analysis: NSWindow?
+    private var processes: NSWindow?
     private var notch: NotchController?
     private var popoverClosedAt = 0.0
     private let layer = CALayer()
@@ -134,6 +135,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
 
     private func menu() -> NSMenu {
         let menu = NSMenu()
+        menu.addItem(withTitle: "Processes", action: #selector(showProcesses), keyEquivalent: "p").target = self
         menu.addItem(withTitle: "Dashboard", action: #selector(showDashboard), keyEquivalent: "d").target = self
         menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Open Activity Monitor", action: #selector(openActivityMonitor), keyEquivalent: "").target = self
@@ -161,6 +163,18 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         dashboard = window
         store.isDashboardOpen = true
         show(window)
+    }
+
+    @objc private func showProcesses() {
+        if processes == nil {
+            let window = window("Processes", ProcessesView(store: store))
+            window.styleMask.formUnion([.resizable, .miniaturizable])
+            window.setContentSize(NSSize(width: 1000, height: 640))
+            window.center()
+            processes = window
+            store.isProcessesOpen = true
+        }
+        if let processes { show(processes) }
     }
 
     private func showAnalysis() {
@@ -198,6 +212,9 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
         switch notification.object as? NSWindow {
         case settings: settings = nil
         case analysis: analysis = nil
+        case processes:
+            processes = nil
+            store.isProcessesOpen = false
         default:
             dashboard = nil
             store.isDashboardOpen = false
@@ -240,7 +257,8 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSPopoverDele
     private func panelView(isInNotch: Bool) -> PanelView {
         PanelView(store: store, machine: machine,
                   openDashboard: { [weak self] in self?.showDashboard() }, openSettings: { [weak self] in self?.showSettings() },
-                  openAnalysis: { [weak self] in self?.showAnalysis() }, isInNotch: isInNotch)
+                  openAnalysis: { [weak self] in self?.showAnalysis() },
+                  openProcesses: { [weak self] in self?.showProcesses() }, isInNotch: isInNotch)
     }
 
     func popoverDidClose(_ notification: Notification) {

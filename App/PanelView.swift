@@ -37,6 +37,7 @@ struct PanelView: View {
     let openDashboard: () -> Void
     let openSettings: () -> Void
     let openAnalysis: () -> Void
+    let openProcesses: () -> Void
     var isInNotch = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var chosen = PanelPage.system
@@ -57,7 +58,7 @@ struct PanelView: View {
             ForEach(store.alerts, id: \.self) { AlertMessage(alert: $0) }
             switch page {
             case .system: SystemPage(store: store, machine: machine)
-            case .apps: AppsPage(store: store, hasLid: machine.hasBattery)
+            case .apps: AppsPage(store: store, hasLid: machine.hasBattery, openProcesses: openProcesses)
             case .sensors: SensorsPage(store: store, machine: machine)
             case .network: NetworkPage(store: store)
             case .disk: DiskPage(store: store, openAnalysis: openAnalysis)

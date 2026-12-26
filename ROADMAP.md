@@ -88,6 +88,31 @@ A Mac menu bar app that shows what your computer is doing. (Working name.)
 ## Version 15: Memory leak warning
 - [ ] Warns when an app's memory keeps growing for hours
 
+## Version 16: Processes window
+- [x] Every process, as a tree or a flat list, with search and sorting
+- [x] Live columns: CPU, memory, disk read and write, energy, threads, user
+- [x] New processes flash green, and ended ones flash red
+- [x] Quit, force quit, pause and resume, with a confirmation; processes the Mac needs are protected
+- [x] Opens from the Apps page or the right-click menu
+
+## Version 17: Process details
+- [ ] Double-click a process for its full command, folder, parent, start time and graphs
+- [ ] Its open files and network connections
+- [ ] Who signed it: Apple, a known developer or nobody
+
+## Version 18: Diagnosis
+- [ ] "What is it doing?": records an app for a few seconds, then shows where it spends its time
+- [ ] "Who is using this?": type a file, folder or port to find the process
+- [ ] Timeline of started and ended processes; says that very brief ones can be missed
+
+## Version 19: Startup and background items
+- [ ] Everything that starts by itself, who signed it and whether it is running
+
+## Version 20: Admin mode
+- [ ] "Unlock" button: macOS asks for the password, and access ends when you lock it or quit
+- [ ] Full details and actions for system processes
+- [ ] Only a small helper gets admin rights, for a fixed list of tasks, never the whole app
+
 ## In every version
 - [ ] Missing readings show "—" with the reason, never a fake number
 - [ ] Private: history stays in memory, and the only outside request is the public IP lookup

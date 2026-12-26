@@ -81,6 +81,24 @@ public final class Store {
         }
     }
     public private(set) var glanceChip: Reading<Double>?
+    /// Nil while the Processes window is closed or before its first reading.
+    public private(set) var processes: Reading<[ProcessRow]>?
+    @ObservationIgnored private var processTask: Task<Void, Never>?
+    /// While true, `processes` is kept up to date.
+    @ObservationIgnored public var isProcessesOpen = false {
+        didSet {
+            guard isProcessesOpen != oldValue else { return }
+            processTask?.cancel()
+            processes = nil
+            guard isProcessesOpen else { return }
+            // A new one each time, so nothing is compared with an earlier opening.
+            let reader = ProcessReader()
+            processTask = repeating { store in
+                let processes = await reader.read()
+                if !Task.isCancelled { store.processes = processes }
+            }
+        }
+    }
     @ObservationIgnored private var glanceTask: Task<Void, Never>?
     /// Only what the menu bar shows. Nil while it shows no sensor.
     public private(set) var menuBarSensors: SensorReadings?

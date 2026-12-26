@@ -15,6 +15,18 @@ public enum Format {
         return "\(decimal(megabytes / 1024, places: 1)) GB"
     }
 
+    /// Finer than `gigabytes`, to compare processes.
+    public static func processMemory(_ bytes: UInt64) -> String {
+        let megabytes = Double(bytes) / 1_048_576
+        if megabytes < 999.5 { return megabytes > 0 && megabytes < 1 ? "<1 MB" : "\(Int(megabytes.rounded())) MB" }
+        return "\(decimal(megabytes / 1024, places: 2)) GB"
+    }
+
+    /// 100% is one core. A little is not nothing.
+    public static func processPercent(_ fraction: Double) -> String {
+        fraction > 0 && fraction < 0.0005 ? "<\(decimal(0.1, places: 1))%" : "\(decimal(fraction * 100, places: 1))%"
+    }
+
     /// "5 h 10 min", from minutes.
     public static func duration(_ minutes: Int) -> String {
         minutes < 60 ? "\(minutes) min" : minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"

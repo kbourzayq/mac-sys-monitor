@@ -5,6 +5,7 @@ import SwiftUI
 struct AppsPage: View {
     let store: Store
     let hasLid: Bool
+    let openProcesses: () -> Void
     @State private var column = Column.cpu
 
     private enum Column: String, CaseIterable {
@@ -73,6 +74,7 @@ struct AppsPage: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)
             }
+            Button("All processes", action: openProcesses).frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 8)
         }
     }
 
